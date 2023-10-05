@@ -857,6 +857,7 @@ struct VehicleSettings {
 	CalTime::Year          no_introduce_vehicles_after;           ///< do not introduce vehicles after this year
 	uint8_t                extend_vehicle_life;                   ///< extend vehicle life by this many years
 	RoadVehicleDrivingSide road_side;                             ///< the side of the road vehicles drive on
+	bool                   diagonal_roads;                        ///< use diagonal movement through road corners
 	uint8_t                plane_crashes;                         ///< number of plane crashes, 0 = none, 1 = reduced, 2 = normal
 	bool                   aircraft_range;                        ///< enable range limits for aircraft
 	bool                   adjacent_crossings;                    ///< enable closing of adjacent level crossings

@@ -1677,6 +1677,9 @@ STR_CONFIG_SETTING_ROAD_SIDE_HELPTEXT                           :Choose the road
 STR_CONFIG_SETTING_ROAD_SIDE_LEFT                               :Left
 STR_CONFIG_SETTING_ROAD_SIDE_RIGHT                              :Right
 
+STR_CONFIG_SETTING_DIAGONAL_ROADS                               :Diagonal roads: {STRING2}
+STR_CONFIG_SETTING_DIAGONAL_ROADS_HELPTEXT                      :Make road vehicles and trams travel diagonally through corners. All road vehicles must be in depots to change this setting
+
 STR_CONFIG_SETTING_HEIGHTMAP_ROTATION                           :Heightmap rotation: {STRING2}
 STR_CONFIG_SETTING_HEIGHTMAP_ROTATION_TOOLTIP                   :Choose which way the heightmap image is rotated to fit into the game world
 ###length 2
