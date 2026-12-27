@@ -346,6 +346,11 @@
 	<p>This is indicated by the feature name: <font face="monospace">action0_railtype_disable_realistic_braking</font>, version 1</p>
 	<br />
 	<h3 id="a0roadtypes"><a href="https://newgrf-specs.tt-wiki.net/wiki/Action0/Roadtypes">Action 0 - Roadtypes</a> and <a href="https://newgrf-specs.tt-wiki.net/wiki/Action0/Tramtypes">Action 0 - Tramtypes</a></h3>
+	<h4 id="roadtype_diagonal_movement">Diagonal movement (property 10, bit 5)</h4>
+	<p>Emperor Patchpack uses bit 5 (0x20) of the road or tram type flags to select diagonal paths through corners.
+	The type on the tile determines the path for each vehicle part. Road and tram types on the same tile are independent.
+	The global force setting overrides this choice for all types. This flag does not change the graphics.</p>
+	<p>Feature test name <code>action0_roadtype_diagonal_movement</code>, version 1.</p>
 	<h4 id="roadtype_extra_flags">Extra road/tram type flags (mappable property: roadtype_extra_flags)</h4>
 	<p>This property sets the extra flags for this road/tram type.<br />
 	The property length is 1 byte. The format is:

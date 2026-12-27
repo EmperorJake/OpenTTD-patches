@@ -4698,6 +4698,7 @@ void DumpVehicleFlagsGeneric(const Vehicle *v, T dump, U dump_header)
 		const RoadVehicle *rv = RoadVehicle::From(v);
 		dump_header("rvf:", "road vehicle flags:");
 		dump('L', "RVF_ON_LEVEL_CROSSING",             HasBit(rv->rvflags, RVF_ON_LEVEL_CROSSING));
+		dump('D', "RVF_DIAGONAL_MOVEMENT",             HasBit(rv->rvflags, RVF_DIAGONAL_MOVEMENT));
 	}
 }
 

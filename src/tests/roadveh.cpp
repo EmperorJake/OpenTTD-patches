@@ -19,6 +19,7 @@
 #include "../safeguards.h"
 
 extern bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev);
+extern RoadTypeInfo _roadtypes[ROADTYPE_END];
 
 struct RoadVehicleTest {
 	RoadVehicleTest()
@@ -31,6 +32,8 @@ struct RoadVehicleTest {
 	{
 		ResetVehicleHash();
 		_vehicle_pool.CleanPool();
+		_engine_pool.CleanPool();
+		ResetRoadTypes();
 		DeallocateMap();
 	}
 };
@@ -43,10 +46,11 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 			TRACKDIR_UPPER_W, TRACKDIR_LOWER_W, TRACKDIR_LEFT_N, TRACKDIR_RIGHT_N);
 	const auto next = GENERATE(DiagDirDiff::Same, DiagDirDiff::Left90, DiagDirDiff::Right90, DiagDirDiff::Reverse);
 	const uint length = GENERATE(range(1u, VEHICLE_LENGTH + 1));
-	const bool use_diagonals = GENERATE(true, false);
-	CAPTURE(static_cast<int>(type), side, static_cast<int>(turn), next, length, use_diagonals);
+	const bool force_diagonals = GENERATE(true, false);
+	const bool flagged = GENERATE(true, false);
+	CAPTURE(static_cast<int>(type), side, static_cast<int>(turn), next, length, force_diagonals, flagged);
 	AutoRestoreBackup headless(_network_dedicated, true);
-	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, use_diagonals);
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, force_diagonals);
 	AutoRestoreBackup driving_side(_settings_game.vehicle.road_side, side);
 
 	const DiagDirection entry = ReverseDiagDir(TrackdirToExitdir(ReverseTrackdir(turn)));
@@ -59,6 +63,13 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	};
 	make_road(start, AxisToRoadBits(DiagDirToAxis(entry)));
 	make_road(corner, DiagDirToRoadBits(ReverseDiagDir(entry)) | DiagDirToRoadBits(exit));
+	/* Only the corner has a flagged type. Put it on the other layer to test that
+	 * roads and tramways on the same tile can select different paths. */
+	const RoadTramType layer = flagged ? GetRoadTramType(type) : OtherRoadTramType(GetRoadTramType(type));
+	const RoadType special = AllocateRoadType(RoadTypeLabel{"DIAG"}, layer);
+	REQUIRE(special != INVALID_ROADTYPE);
+	_roadtypes[special].flags.Set(RoadTypeFlag::DiagonalMovement);
+	SetRoadType(corner, layer, special);
 	const DiagDirection onward = ChangeDiagDir(exit, next);
 	/* At a dead end, road vehicles reverse on the corner. Trams use a single-bit loop beyond it. */
 	const bool reverse_on_corner = next == DiagDirDiff::Reverse && type == ROADTYPE_ROAD;
@@ -68,6 +79,9 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	}
 
 	/* Start the front one step before the turn and the rear one vehicle length behind. */
+	REQUIRE(Engine::CanAllocateItem());
+	Engine *engine = Engine::Create(VehicleType::Road, 0);
+	engine->VehInfo<RoadVehicleInfo>().roadtype = type;
 	REQUIRE(RoadVehicle::CanAllocateItem(2));
 	RoadVehicle *front = RoadVehicle::Create();
 	RoadVehicle *rear = RoadVehicle::Create();
@@ -76,8 +90,11 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	rear->SetArticulatedPart();
 	front->SetNext(rear);
 	for (RoadVehicle *v : {front, rear}) {
+		v->engine_type = engine->index;
+		v->cargo_type = CargoType{0};
 		v->roadtype = type;
 		v->compatible_roadtypes.Set(type);
+		if (flagged) v->compatible_roadtypes.Set(special);
 		v->gcache.cached_veh_length = length;
 		v->tile = start;
 		v->state = DiagDirToDiagTrackdir(entry);
@@ -98,8 +115,19 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	const TileIndex target = reverse_on_corner ? start : end;
 	for (uint step = 0; step < 3 * TILE_SIZE; ++step) {
 		CAPTURE(step);
+		const int old_x = front->x_pos;
+		const int old_y = front->y_pos;
 		REQUIRE(IndividualRoadVehicleController(front, nullptr));
-		if (step == 0) REQUIRE(front->state == turn);
+		if (step == 0) {
+			REQUIRE(front->state == turn);
+			REQUIRE(HasBit(front->rvflags, RVF_DIAGONAL_MOVEMENT) == (flagged || force_diagonals));
+			/* A compatible road can be converted between the two parts. */
+			if (flagged && next == DiagDirDiff::Same) SetRoadType(corner, layer, type);
+		} else if (front->tile == corner && front->state == turn && front->frame == 1) {
+			/* The first step inside a diagonal corner moves along both map axes. */
+			const bool moved_both = front->x_pos != old_x && front->y_pos != old_y;
+			REQUIRE(moved_both == (flagged || force_diagonals));
+		}
 		REQUIRE(IndividualRoadVehicleController(rear, front));
 		if (step >= length) {
 			REQUIRE(position(rear) == history[step % length]);
@@ -108,4 +136,5 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 		history[step % length] = position(front);
 	}
 	REQUIRE(rear->tile == target);
+	REQUIRE(HasBit(rear->rvflags, RVF_DIAGONAL_MOVEMENT) == force_diagonals);
 }

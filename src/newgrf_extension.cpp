@@ -41,6 +41,7 @@ extern const GRFFeatureInfo _grf_feature_list[] = {
 	GRFFeatureInfo("action0_railtype_recolour", 1),
 	GRFFeatureInfo("action0_railtype_extra_aspects", 1),
 	GRFFeatureInfo("action0_roadtype_extra_flags", 2),
+	GRFFeatureInfo("action0_roadtype_diagonal_movement", 1),
 	GRFFeatureInfo("action0_roadtype_collision_mode", 1),
 	GRFFeatureInfo("varaction2_railtype_signal_context", 1),
 	GRFFeatureInfo("varaction2_railtype_signal_side", 1),

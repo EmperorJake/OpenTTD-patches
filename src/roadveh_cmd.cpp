@@ -1310,10 +1310,35 @@ struct RoadDriveEntry {
 
 #include "table/roadveh_movement.h"
 
-static const RoadDriveEntry * const *GetRoadDriveData(RoadType roadtype)
+/** Select the infrastructure under this part, which may differ from the vehicle's native type. */
+static bool HasDiagonalRoadMovement(TileIndex tile, RoadTramType rtt)
 {
-	const auto &data = _settings_game.vehicle.diagonal_roads ? _road_drive_diagonal_data : _road_drive_data;
-	return data[GetRoadTramType(roadtype)];
+	if (_settings_game.vehicle.diagonal_roads) return true;
+	if (!MayHaveRoad(tile)) return false;
+	RoadType rt = GetRoadType(tile, rtt);
+	return rt != INVALID_ROADTYPE && GetRoadTypeInfo(rt)->flags.Test(RoadTypeFlag::DiagonalMovement);
+}
+
+static const RoadDriveEntry * const *GetRoadDriveData(RoadTramType rtt, bool diagonal)
+{
+	return (diagonal ? _road_drive_diagonal_data : _road_drive_data)[rtt];
+}
+
+/** The global override also covers saves from before the per-part flag existed. */
+static bool UsesDiagonalMovement(const RoadVehicle *v)
+{
+	return HasBit(v->rvflags, RVF_DIAGONAL_MOVEMENT) || _settings_game.vehicle.diagonal_roads;
+}
+
+/** Keep articulated parts on the same path even if the road is converted between them. */
+static bool UseDiagonalMovementOnEntry(const RoadVehicle *v, const RoadVehicle *prev, TileIndex tile, RoadTramType rtt)
+{
+	if (prev == nullptr) return HasDiagonalRoadMovement(tile, rtt);
+	if (prev->tile == tile) return UsesDiagonalMovement(prev);
+	if (prev->tile == v->tile) return UsesDiagonalMovement(v); // Reversing on the current tile.
+
+	/* Only a short diagonal corner can fit entirely between adjacent parts. */
+	return true;
 }
 
 static bool RoadVehLeaveDepot(RoadVehicle *v, bool first)
@@ -1327,7 +1352,9 @@ static bool RoadVehLeaveDepot(RoadVehicle *v, bool first)
 	v->direction = DiagDirToDir(dir);
 
 	Trackdir tdir = DiagDirToDiagTrackdir(dir);
-	const RoadDriveEntry *rdp = GetRoadDriveData(v->roadtype)[(to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE) + tdir];
+	const RoadTramType rtt = GetRoadTramType(v->roadtype);
+	const bool diagonal = HasDiagonalRoadMovement(v->tile, rtt);
+	const RoadDriveEntry *rdp = GetRoadDriveData(rtt, diagonal)[(to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE) + tdir];
 
 	int x = TileX(v->tile) * TILE_SIZE + (rdp[RVC_DEPOT_START_FRAME].x & 0xF);
 	int y = TileY(v->tile) * TILE_SIZE + (rdp[RVC_DEPOT_START_FRAME].y & 0xF);
@@ -1354,6 +1381,7 @@ static bool RoadVehLeaveDepot(RoadVehicle *v, bool first)
 	v->InvalidateImageCache();
 	v->state = tdir;
 	v->frame = RVC_DEPOT_START_FRAME;
+	AssignBit(v->rvflags, RVF_DIAGONAL_MOVEMENT, diagonal);
 	v->UpdateIsDrawn();
 
 	v->x_pos = x;
@@ -1375,7 +1403,7 @@ static Trackdir RoadTrackdirFromEntryExit(DiagDirection entry_dir, DiagDirection
 	return INVALID_TRACKDIR;
 }
 
-static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicle *prev, TileIndex tile, DiagDirection entry_dir, bool already_reversed)
+static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicle *prev, TileIndex tile, DiagDirection entry_dir, bool already_reversed, bool diagonal)
 {
 	if (prev->tile == v->tile && !already_reversed) {
 		/* If the previous vehicle is on the same tile as this vehicle is
@@ -1386,7 +1414,6 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 	uint8_t prev_state = prev->state;
 	Trackdir dir;
 
-	const bool diagonal = _settings_game.vehicle.diagonal_roads;
 	if (diagonal && prev->tile != tile) {
 		/* A short diagonal corner takes as few as six steps. By the time the next
 		 * part enters it, the preceding part may already be on the tile beyond.
@@ -1754,10 +1781,15 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 		}
 	}
 
+	/* Keep the selected path until this part leaves the tile. Compatible road types can
+	 * be converted under moving vehicles, and the two paths have different frame counts. */
+	const RoadTramType rtt = GetRoadTramType(v->roadtype);
+	const bool diagonal = UsesDiagonalMovement(v);
+
 	/* Get move position data for next frame.
 	 * For a drive-through road stop use 'straight road' move data.
 	 * In this case v->state is masked to give the road stop entry direction. */
-	RoadDriveEntry rd = GetRoadDriveData(v->roadtype)[(
+	RoadDriveEntry rd = GetRoadDriveData(rtt, diagonal)[(
 		(HasBit(v->state, RVS_IN_DT_ROAD_STOP) ? v->state & RVSB_ROAD_STOP_TRACKDIR_MASK : v->state) +
 		(to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking][v->frame + 1];
 
@@ -1765,6 +1797,7 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 		TileIndex tile = v->tile;
 		DiagDirection diagdir = static_cast<DiagDirection>(rd.x & 3);
 		if (!no_advance_tile) tile += TileOffsByDiagDir(diagdir);
+		const bool next_diagonal = UseDiagonalMovementOnEntry(v, prev, tile, rtt);
 		Trackdir dir;
 
 		if (v->IsFrontEngine()) {
@@ -1774,11 +1807,11 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 			} else {
 				dir = _road_reverse_table[diagdir];
 			}
-		} else if (no_advance_tile && (!_settings_game.vehicle.diagonal_roads || prev->tile == tile)) {
+		} else if (no_advance_tile && prev->tile == tile) {
 			/* Follow previous vehicle out of custom bridge wormhole */
 			dir = (Trackdir) prev->state;
 		} else {
-			dir = FollowPreviousRoadVehicle(v, prev, tile, diagdir, false);
+			dir = FollowPreviousRoadVehicle(v, prev, tile, diagdir, false, next_diagonal);
 		}
 
 		if (dir == INVALID_TRACKDIR) {
@@ -1857,7 +1890,8 @@ again:
 		}
 
 		/* Get position data for first frame on the new tile */
-		const RoadDriveEntry *rdp = GetRoadDriveData(v->roadtype)[(dir + (to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking];
+		const bool use_diagonal = tile == v->tile && !no_advance_tile ? diagonal : next_diagonal;
+		const RoadDriveEntry *rdp = GetRoadDriveData(rtt, use_diagonal)[(dir + (to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking];
 
 		int x = TileX(tile) * TILE_SIZE + rdp[start_frame].x;
 		int y = TileY(tile) * TILE_SIZE + rdp[start_frame].y;
@@ -1917,7 +1951,7 @@ again:
 			v->tile = tile;
 			v->state = (uint8_t)dir;
 			v->frame = start_frame;
-			RoadTramType rtt = GetRoadTramType(v->roadtype);
+			AssignBit(v->rvflags, RVF_DIAGONAL_MOVEMENT, use_diagonal);
 			if (GetRoadType(old_tile, rtt) != GetRoadType(tile, rtt)) {
 				if (v->IsFrontEngine()) {
 					RoadVehUpdateCache(v);
@@ -1964,7 +1998,7 @@ again:
 				/* If this is the front engine, look for the right path. */
 				dir = RoadFindPathToDest(v, v->tile, (DiagDirection)(rd.x & 3));
 			} else {
-				dir = FollowPreviousRoadVehicle(v, prev, v->tile, (DiagDirection)(rd.x & 3), true);
+				dir = FollowPreviousRoadVehicle(v, prev, v->tile, (DiagDirection)(rd.x & 3), true, diagonal);
 			}
 		}
 
@@ -1973,7 +2007,7 @@ again:
 			return false;
 		}
 
-		const RoadDriveEntry *rdp = GetRoadDriveData(v->roadtype)[(to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE) + dir];
+		const RoadDriveEntry *rdp = GetRoadDriveData(rtt, diagonal)[(to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE) + dir];
 
 		int x = TileX(v->tile) * TILE_SIZE + rdp[turn_around_start_frame].x;
 		int y = TileY(v->tile) * TILE_SIZE + rdp[turn_around_start_frame].y;

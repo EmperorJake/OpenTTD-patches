@@ -142,6 +142,7 @@ struct RoadVehPathCache {
 
 enum RoadVehicleFlags {
 	RVF_ON_LEVEL_CROSSING             = 0, ///< One or more parts of this road vehicle are on a level crossing
+	RVF_DIAGONAL_MOVEMENT             = 1, ///< This part entered a tile with diagonal movement.
 };
 
 /**
