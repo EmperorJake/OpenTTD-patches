@@ -1366,6 +1366,15 @@ static bool RoadVehLeaveDepot(RoadVehicle *v, bool first)
 	return true;
 }
 
+/** Find the path across a tile from the direction of travel on entry and exit. */
+static Trackdir RoadTrackdirFromEntryExit(DiagDirection entry_dir, DiagDirection exit_dir)
+{
+	for (Trackdir td : SetTrackdirBitIterator(DiagdirReachesTrackdirs(entry_dir))) {
+		if (TrackdirToExitdir(td) == exit_dir) return td;
+	}
+	return INVALID_TRACKDIR;
+}
+
 static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicle *prev, TileIndex tile, DiagDirection entry_dir, bool already_reversed)
 {
 	if (prev->tile == v->tile && !already_reversed) {
@@ -1377,7 +1386,14 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 	uint8_t prev_state = prev->state;
 	Trackdir dir;
 
-	if (prev_state == RVSB_WORMHOLE || prev_state == RVSB_IN_DEPOT) {
+	const bool diagonal = _settings_game.vehicle.diagonal_roads;
+	if (diagonal && prev->tile != tile) {
+		/* A short diagonal corner takes as few as six steps. By the time the next
+		 * part enters it, the preceding part may already be on the tile beyond.
+		 * Its current trackdir describes that tile, not the corner. */
+		dir = RoadTrackdirFromEntryExit(entry_dir, DiagdirBetweenTiles(tile, prev->tile));
+		if (dir == INVALID_TRACKDIR) return INVALID_TRACKDIR;
+	} else if (prev_state == RVSB_WORMHOLE || prev_state == RVSB_IN_DEPOT) {
 		DiagDirection diag_dir = DiagDirection::Invalid;
 
 		if (IsTileType(tile, TileType::TunnelBridge)) {
@@ -1387,12 +1403,15 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 		}
 
 		if (diag_dir == DiagDirection::Invalid) return INVALID_TRACKDIR;
-		dir = DiagDirToDiagTrackdir(diag_dir);
+		dir = diagonal ? RoadTrackdirFromEntryExit(entry_dir, diag_dir) : DiagDirToDiagTrackdir(diag_dir);
+		if (dir == INVALID_TRACKDIR) return INVALID_TRACKDIR;
 	} else {
-		if (already_reversed && (prev->tile != tile || (prev_state < TRACKDIR_END && IsReversingRoadTrackdir((Trackdir)prev_state)))) {
+		const bool reversing = prev_state < TRACKDIR_END && IsReversingRoadTrackdir(static_cast<Trackdir>(prev_state));
+		const bool reversed_after_corner = diagonal && reversing && prev_state != _road_reverse_table[entry_dir];
+		if (reversed_after_corner || (already_reversed && (prev->tile != tile || reversing))) {
 			/*
-			 * The vehicle has reversed, but did not go straight back.
-			 * It immediately turn onto another tile. This means that
+			 * The vehicle turned immediately after reversing, or started
+			 * reversing immediately after a short corner. This means that
 			 * the roadstate of the previous vehicle cannot be used
 			 * as the direction we have to go with this vehicle.
 			 *
@@ -1419,13 +1438,6 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 			dir = (Trackdir)(prev_state & RVSB_ROAD_STOP_TRACKDIR_MASK);
 		} else if (prev_state < TRACKDIR_END) {
 			dir = (Trackdir)prev_state;
-			if (_settings_game.vehicle.diagonal_roads && prev->tile != tile && (dir & 7) >= TRACKDIR_UPPER_E && (dir & 7) <= TRACKDIR_RIGHT_S) {
-				/*
-				 * Swap trackdir to opposite side when changing tile.
-				 * TODO: Do this in a more robust way.
-				 */
-				dir = (Trackdir)(dir ^ 1);
-			}
 		} else {
 			return INVALID_TRACKDIR;
 		}
@@ -1762,12 +1774,11 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 			} else {
 				dir = _road_reverse_table[diagdir];
 			}
-		} else if (no_advance_tile) {
+		} else if (no_advance_tile && (!_settings_game.vehicle.diagonal_roads || prev->tile == tile)) {
 			/* Follow previous vehicle out of custom bridge wormhole */
 			dir = (Trackdir) prev->state;
 		} else {
 			dir = FollowPreviousRoadVehicle(v, prev, tile, diagdir, false);
-			Debug(misc, 5, "v: {}, prev->state: {}, prev->tile: {}, v->tile: {}, tile: {}, diagdir: {} --> {}", v->index, prev->state, prev->tile, v->tile, tile, diagdir, dir);
 		}
 
 		if (dir == INVALID_TRACKDIR) {
@@ -2051,9 +2062,8 @@ again:
 		if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Original) v->cur_speed -= v->cur_speed >> 2;
 
 		/* Delay the vehicle in curves by making it require one additional frame per turning direction (two in total).
-		 * A vehicle has to spend at least 9 frames on a tile, so the following articulated part can follow.
-		 * (The following part may only be one tile behind, and the front part is moved before the following ones.)
-		 * The short (inner) curve has 8 frames, this elongates it to 10. */
+		 * This extends a normal inner curve from 8 to 10 frames. Shorter diagonal
+		 * curves are handled by FollowPreviousRoadVehicle. */
 		v->UpdateViewport(true, true);
 		return true;
 	}

@@ -1,0 +1,111 @@
+/*
+ * This file is part of OpenTTD.
+ * OpenTTD is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * OpenTTD is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with OpenTTD. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file roadveh.cpp Road vehicle movement tests. */
+
+#include "../stdafx.h"
+
+#include "../3rdparty/catch2/catch.hpp"
+#include "../core/backup_type.hpp"
+#include "../network/network.h"
+#include "../roadveh.h"
+#include "../settings_type.h"
+#include "../vehicle_func.h"
+
+#include "../safeguards.h"
+
+extern bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev);
+
+struct RoadVehicleTest {
+	RoadVehicleTest()
+	{
+		AllocateMap(64, 64);
+		ResetRoadTypes();
+	}
+
+	~RoadVehicleTest()
+	{
+		ResetVehicleHash();
+		_vehicle_pool.CleanPool();
+		DeallocateMap();
+	}
+};
+
+TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with and without diagonal roads")
+{
+	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
+	const auto side = GENERATE(RoadVehicleDrivingSide::Left, RoadVehicleDrivingSide::Right);
+	const Trackdir turn = GENERATE(TRACKDIR_UPPER_E, TRACKDIR_LOWER_E, TRACKDIR_LEFT_S, TRACKDIR_RIGHT_S,
+			TRACKDIR_UPPER_W, TRACKDIR_LOWER_W, TRACKDIR_LEFT_N, TRACKDIR_RIGHT_N);
+	const auto next = GENERATE(DiagDirDiff::Same, DiagDirDiff::Left90, DiagDirDiff::Right90, DiagDirDiff::Reverse);
+	const uint length = GENERATE(range(1u, VEHICLE_LENGTH + 1));
+	const bool use_diagonals = GENERATE(true, false);
+	CAPTURE(static_cast<int>(type), side, static_cast<int>(turn), next, length, use_diagonals);
+	AutoRestoreBackup headless(_network_dedicated, true);
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, use_diagonals);
+	AutoRestoreBackup driving_side(_settings_game.vehicle.road_side, side);
+
+	const DiagDirection entry = ReverseDiagDir(TrackdirToExitdir(ReverseTrackdir(turn)));
+	const DiagDirection exit = TrackdirToExitdir(turn);
+	const TileIndex corner = TileXY(32, 32);
+	const TileIndex start = TileAddByDiagDir(corner, ReverseDiagDir(entry));
+	const TileIndex end = TileAddByDiagDir(corner, exit);
+	auto make_road = [](TileIndex tile, RoadBits bits) {
+		MakeRoadNormal(tile, bits, ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	};
+	make_road(start, AxisToRoadBits(DiagDirToAxis(entry)));
+	make_road(corner, DiagDirToRoadBits(ReverseDiagDir(entry)) | DiagDirToRoadBits(exit));
+	const DiagDirection onward = ChangeDiagDir(exit, next);
+	/* At a dead end, road vehicles reverse on the corner. Trams use a single-bit loop beyond it. */
+	const bool reverse_on_corner = next == DiagDirDiff::Reverse && type == ROADTYPE_ROAD;
+	if (!reverse_on_corner) {
+		make_road(end, DiagDirToRoadBits(ReverseDiagDir(exit)) | DiagDirToRoadBits(onward));
+		if (next != DiagDirDiff::Reverse) make_road(TileAddByDiagDir(end, onward), AxisToRoadBits(DiagDirToAxis(onward)));
+	}
+
+	/* Start the front one step before the turn and the rear one vehicle length behind. */
+	REQUIRE(RoadVehicle::CanAllocateItem(2));
+	RoadVehicle *front = RoadVehicle::Create();
+	RoadVehicle *rear = RoadVehicle::Create();
+	front->SetFrontEngine();
+	front->dest_tile = end;
+	rear->SetArticulatedPart();
+	front->SetNext(rear);
+	for (RoadVehicle *v : {front, rear}) {
+		v->roadtype = type;
+		v->compatible_roadtypes.Set(type);
+		v->gcache.cached_veh_length = length;
+		v->tile = start;
+		v->state = DiagDirToDiagTrackdir(entry);
+		v->direction = DiagDirToDir(entry);
+		v->frame = TILE_SIZE - 1 - (v == front ? 0 : length);
+		const bool opposite_lane = entry == DiagDirection::SW || entry == DiagDirection::NW;
+		const int lane = opposite_lane == (side == RoadVehicleDrivingSide::Right) ? 5 : 9;
+		const int pos = entry == DiagDirection::NE || entry == DiagDirection::NW ? TILE_SIZE - 1 - v->frame : v->frame;
+		v->x_pos = TileX(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::X ? pos : lane);
+		v->y_pos = TileY(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::Y ? pos : lane);
+	}
+
+	/* Each part should retrace the preceding part's movement exactly, including turn delays. */
+	auto position = [](const RoadVehicle *v) {
+		return std::tuple{v->tile.base(), int(v->state), int(v->frame), v->x_pos, v->y_pos, v->direction};
+	};
+	std::array<decltype(position(front)), VEHICLE_LENGTH> history;
+	const TileIndex target = reverse_on_corner ? start : end;
+	for (uint step = 0; step < 3 * TILE_SIZE; ++step) {
+		CAPTURE(step);
+		REQUIRE(IndividualRoadVehicleController(front, nullptr));
+		if (step == 0) REQUIRE(front->state == turn);
+		REQUIRE(IndividualRoadVehicleController(rear, front));
+		if (step >= length) {
+			REQUIRE(position(rear) == history[step % length]);
+			if (rear->tile == target) break;
+		}
+		history[step % length] = position(front);
+	}
+	REQUIRE(rear->tile == target);
+}
