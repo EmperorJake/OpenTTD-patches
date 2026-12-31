@@ -63,7 +63,7 @@ static void ShowBuildRoadWaypointPicker(Window *parent);
 static bool _remove_button_clicked;
 static bool _one_way_button_clicked;
 
-static Axis _place_road_dir;
+static Track _place_road_track;
 static bool _place_road_start_half_x;
 static bool _place_road_start_half_y;
 static bool _place_road_end_half;
@@ -687,22 +687,23 @@ struct BuildRoadToolbarWindow : Window {
 		_one_way_button_clicked = RoadTypeIsRoad(this->roadtype) ? this->IsWidgetLowered(WID_ROT_ONE_WAY) : false;
 		switch (this->last_started_action) {
 			case WID_ROT_ROAD_X:
-				_place_road_dir = Axis::X;
+				_place_road_track = TRACK_X;
 				_place_road_start_half_x = _tile_fract_coords.x >= 8;
 				VpStartPlaceSizing(tile, VPM_FIX_Y, DDSP_PLACE_ROAD_X_DIR);
 				break;
 
 			case WID_ROT_ROAD_Y:
-				_place_road_dir = Axis::Y;
+				_place_road_track = TRACK_Y;
 				_place_road_start_half_y = _tile_fract_coords.y >= 8;
 				VpStartPlaceSizing(tile, VPM_FIX_X, DDSP_PLACE_ROAD_Y_DIR);
 				break;
 
 			case WID_ROT_AUTOROAD:
-				_place_road_dir = Axis::Invalid;
+				_place_road_track = INVALID_TRACK;
 				_place_road_start_half_x = _tile_fract_coords.x >= 8;
 				_place_road_start_half_y = _tile_fract_coords.y >= 8;
-				VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_PLACE_AUTOROAD);
+				/* Eight-way autorail snapping with a rectangular single-tile cursor. */
+				VpStartPlaceSizing(tile, VPM_SIGNALDIRS, DDSP_PLACE_AUTOROAD);
 				break;
 
 			case WID_ROT_DEMOLISH:
@@ -767,41 +768,22 @@ struct BuildRoadToolbarWindow : Window {
 
 	void OnPlaceDrag(ViewportPlaceMethod select_method, [[maybe_unused]] ViewportDragDropSelectionProcess select_proc, [[maybe_unused]] Point pt) override
 	{
-		/* Here we update the end tile flags
-		 * of the road placement actions.
-		 * At first we reset the end halfroad
-		 * bits and if needed we set them again. */
-		switch (select_proc) {
-			case DDSP_PLACE_ROAD_X_DIR:
-				_place_road_end_half = pt.x & 8;
-				break;
-
-			case DDSP_PLACE_ROAD_Y_DIR:
-				_place_road_end_half = pt.y & 8;
-				break;
-
-			case DDSP_PLACE_AUTOROAD:
-				/* For autoroad we need to update the
-				 * direction of the road */
-				if (_thd.size.x > _thd.size.y || (_thd.size.x == _thd.size.y &&
-						((_tile_fract_coords.x < _tile_fract_coords.y && (_tile_fract_coords.x + _tile_fract_coords.y) <= 15) ||
-						(_tile_fract_coords.x > _tile_fract_coords.y && (_tile_fract_coords.x + _tile_fract_coords.y) >= 15)))) {
-					/* Set dir = X */
-					_place_road_dir = Axis::X;
-					_place_road_end_half = pt.x & 8;
-				} else {
-					/* Set dir = Y */
-					_place_road_dir = Axis::Y;
-					_place_road_end_half = pt.y & 8;
-				}
-
-				break;
-
-			default:
-				break;
-		}
-
 		VpSelectTilesWithMethod(pt.x, pt.y, select_method);
+		if (pt.x == -1) return;
+
+		if (select_proc == DDSP_PLACE_AUTOROAD) {
+			if (_thd.next_drawstyle & HT_LINE) {
+				_place_road_track = static_cast<Track>(_thd.next_drawstyle & HT_DIR_MASK);
+			} else {
+				/* Keep the original half-road selection for clicks within one tile. */
+				const int x = _tile_fract_coords.x;
+				const int y = _tile_fract_coords.y;
+				_place_road_track = ((x < y && x + y <= 15) || (x > y && x + y >= 15)) ? TRACK_X : TRACK_Y;
+			}
+		}
+		if (select_proc == DDSP_PLACE_AUTOROAD || select_proc == DDSP_PLACE_ROAD_X_DIR || select_proc == DDSP_PLACE_ROAD_Y_DIR) {
+			_place_road_end_half = (_place_road_track == TRACK_Y ? pt.y : pt.x) & 8;
+		}
 	}
 
 	Point OnInitialPosition(int16_t sm_width, [[maybe_unused]] int16_t sm_height, [[maybe_unused]] int window_number) override
@@ -826,14 +808,14 @@ struct BuildRoadToolbarWindow : Window {
 				case DDSP_PLACE_ROAD_X_DIR:
 				case DDSP_PLACE_ROAD_Y_DIR:
 				case DDSP_PLACE_AUTOROAD: {
-					bool start_half = _place_road_dir == Axis::Y ? _place_road_start_half_y : _place_road_start_half_x;
+					bool start_half = _place_road_track == TRACK_Y ? _place_road_start_half_y : _place_road_start_half_x;
 
 					if (_remove_button_clicked) {
 						Command<Commands::RemoveRoadLong>::Post(GetRoadTypeInfo(this->roadtype)->strings.err_remove_road, CommandCallback::PlaySound_CONSTRUCTION_OTHER,
-								end_tile, start_tile, _cur_roadtype, _place_road_dir, start_half, _place_road_end_half);
+								end_tile, start_tile, _cur_roadtype, _place_road_track, start_half, _place_road_end_half);
 					} else {
 						Command<Commands::BuildRoadLong>::Post(GetRoadTypeInfo(this->roadtype)->strings.err_build_road, CommandCallback::PlaySound_CONSTRUCTION_OTHER,
-								end_tile, start_tile, _cur_roadtype, _place_road_dir, _one_way_button_clicked ? DisallowedRoadDirection::Northbound : DisallowedRoadDirections{}, start_half, _place_road_end_half, false);
+								end_tile, start_tile, _cur_roadtype, _place_road_track, _one_way_button_clicked ? DisallowedRoadDirection::Northbound : DisallowedRoadDirections{}, start_half, _place_road_end_half, false);
 					}
 					break;
 				}

@@ -1834,6 +1834,23 @@ static void DrawTileSelection(const TileInfo *ti)
 
 		case HT_LINE: {
 			HighLightStyle type = GetPartOfAutoLine(ti->x, ti->y, _thd.selstart, _thd.selend, _thd.drawstyle & HT_DIR_MASK);
+			/* Autoroad shares autorail's drag geometry, but highlights whole tiles.
+			 * The last selection process can persist after switching tools. */
+			if (_special_mouse_mode == SpecialMouseMode::Sizing && _thd.select_proc == DDSP_PLACE_AUTOROAD) {
+				if (type < HT_DIR_END && !is_redsq) {
+					PaletteID palette = _thd.square_palette;
+					if (type != HT_DIR_X && type != HT_DIR_Y) {
+						/* A level foundation can support the bend around the raised corner. */
+						const Slope slope = GetTileSlope(ti->tile);
+						if (IsSlopeWithOneCornerRaised(slope) && (!_settings_game.construction.build_on_slopes ||
+								!HasTrack(CornerToTrackBits(GetHighestSlopeCorner(slope)), static_cast<Track>(type)))) {
+							palette = PALETTE_SEL_TILE_RED;
+						}
+					}
+					DrawTileSelectionRect(ti, palette);
+				}
+				break;
+			}
 			if (type < HT_DIR_END) {
 				DrawAutorailSelection(ti, type);
 			} else if (_thd.dir2 < HT_DIR_END) {

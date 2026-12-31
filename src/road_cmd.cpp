@@ -1593,13 +1593,29 @@ static bool CanConnectToRoad(TileIndex tile, RoadType rt, DiagDirection dir)
 	return bits.Any(DiagDirToRoadBits(ReverseDiagDir(dir)));
 }
 
+/** Get the first directed piece of an eight-way road drag. X and Y clicks
+ * use the original positive-axis convention for selecting road halves. */
+static Trackdir GetRoadDragTrackdir(TileIndex start, TileIndex end, Track track)
+{
+	if (!IsValidTrack(track) || start >= Map::Size() || end >= Map::Size()) return INVALID_TRACKDIR;
+	if (start == end) {
+		if (track == TRACK_X) return TRACKDIR_X_SW;
+		if (track == TRACK_Y) return TRACKDIR_Y_SE;
+		return INVALID_TRACKDIR;
+	}
+
+	Trackdir dir = TrackToTrackdir(track);
+	if (ValidateAutoDrag(&dir, start, end).Failed()) return INVALID_TRACKDIR;
+	return dir;
+}
+
 /**
  * Build a long piece of road.
  * @param flags operation to perform
  * @param end_tile end tile of drag
  * @param start_tile start tile of drag
  * @param rt road type
- * @param axis direction
+ * @param track First piece of the drag, as selected by autoroad
  * @param drd set road direction
  * @param start_half start tile starts in the 2nd half of tile. Only used if \c is_ai is set or if we are building a single tile
  * @param end_half end tile starts in the 2nd half of tile. Only used if \c is_ai is set or if we are building a single tile
@@ -1608,21 +1624,19 @@ static bool CanConnectToRoad(TileIndex tile, RoadType rt, DiagDirection dir)
  *      - true = Fail if an obstacle is found. Always take into account start_half and end_half. This behavior is used for scripts
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Axis axis, DisallowedRoadDirections drd, bool start_half, bool end_half, bool is_ai)
+CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Track track, DisallowedRoadDirections drd, bool start_half, bool end_half, bool is_ai)
 {
-	if (start_tile >= Map::Size()) return CMD_ERROR;
+	if (!ValParamRoadType(rt) || !IsValidDisallowedRoadDirections(drd)) return CMD_ERROR;
+	Trackdir trackdir = GetRoadDragTrackdir(start_tile, end_tile, track);
+	if (trackdir == INVALID_TRACKDIR) return CMD_ERROR;
+	if (!IsStraightRoadTrackdir(trackdir)) {
+		if (is_ai) return CMD_ERROR;
+		if (drd.Any()) return CommandCost(STR_ERROR_ONEWAY_ROAD_DIAGONAL);
+	}
 
-	if (!ValParamRoadType(rt) || !IsValidAxis(axis) || !IsValidDisallowedRoadDirections(drd)) return CMD_ERROR;
-
-	/* Only drag in X or Y direction dictated by the direction variable */
-	if (axis == Axis::X && TileY(start_tile) != TileY(end_tile)) return CMD_ERROR; // x-axis
-	if (axis == Axis::Y && TileX(start_tile) != TileX(end_tile)) return CMD_ERROR; // y-axis
-
-	DiagDirection dir = AxisToDiagDir(axis);
-
-	/* Swap direction, also the half-tile drag vars. */
+	/* Orient the half-tile flags and one-way direction along the drag. */
 	if (start_tile > end_tile || (start_tile == end_tile && start_half)) {
-		dir = ReverseDiagDir(dir);
+		if (start_tile == end_tile) trackdir = ReverseTrackdir(trackdir);
 		start_half = !start_half;
 		end_half = !end_half;
 		if (drd == DisallowedRoadDirection::Northbound || drd == DisallowedRoadDirection::Southbound) drd.Flip({DisallowedRoadDirection::Northbound, DisallowedRoadDirection::Southbound});
@@ -1631,7 +1645,7 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 	/* On the X-axis, we have to swap the initial bits, so they
 	 * will be interpreted correctly in the GTTS. Furthermore
 	 * when you just 'click' on one tile to build them. */
-	if ((drd == DisallowedRoadDirection::Northbound || drd == DisallowedRoadDirection::Southbound) && (axis == Axis::Y) == (start_tile == end_tile && start_half == end_half)) drd.Flip({DisallowedRoadDirection::Northbound, DisallowedRoadDirection::Southbound});
+	if ((drd == DisallowedRoadDirection::Northbound || drd == DisallowedRoadDirection::Southbound) && (track == TRACK_Y) == (start_tile == end_tile && start_half == end_half)) drd.Flip({DisallowedRoadDirection::Northbound, DisallowedRoadDirection::Southbound});
 
 	CommandCost cost(ExpensesType::Construction);
 	CommandCost last_error = CMD_ERROR;
@@ -1645,20 +1659,17 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 
 	/* Start tile is the first tile clicked by the user. */
 	for (;;) {
-		RoadBits bits = AxisToRoadBits(axis);
+		const DiagDirection dir = TrackdirToExitdir(trackdir);
+		const DiagDirection back = TrackdirToExitdir(ReverseTrackdir(trackdir));
+		RoadBits bits = DiagDirToRoadBits(back) | DiagDirToRoadBits(dir);
 
-		/* Determine which road parts should be built. */
+		/* Only extend past the ends of a multi-tile drag to join existing roads. */
 		if (!is_ai && start_tile != end_tile) {
-			/* Only build the first and last roadbit if they can connect to something. */
-			if (tile == end_tile && !CanConnectToRoad(tile, rt, dir)) {
-				bits = DiagDirToRoadBits(ReverseDiagDir(dir));
-			} else if (tile == start_tile && !CanConnectToRoad(tile, rt, ReverseDiagDir(dir))) {
-				bits = DiagDirToRoadBits(dir);
-			}
+			if (tile == end_tile && !CanConnectToRoad(tile, rt, dir)) bits.Reset(DiagDirToRoadBits(dir));
+			if (tile == start_tile && !CanConnectToRoad(tile, rt, back)) bits.Reset(DiagDirToRoadBits(back));
 		} else {
-			/* Road parts only have to be built at the start tile or at the end tile. */
-			if (tile == end_tile && !end_half) bits &= DiagDirToRoadBits(ReverseDiagDir(dir));
-			if (tile == start_tile && start_half) bits &= DiagDirToRoadBits(dir);
+			if (tile == end_tile && !end_half) bits.Reset(DiagDirToRoadBits(dir));
+			if (tile == start_tile && start_half) bits.Reset(DiagDirToRoadBits(back));
 		}
 
 		CommandCost ret = Command<Commands::BuildRoad>::Do(flags, tile, bits, rt, drd, TownID::Invalid(), is_ai ? BuildRoadFlags::NoCustomBridgeHeads : BuildRoadFlags::None);
@@ -1680,6 +1691,7 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 		if (tile == end_tile) break;
 
 		tile += TileOffsByDiagDir(dir);
+		trackdir = NextTrackdir(trackdir);
 
 		/* Do not run onto a bridge/tunnel tile from below/above */
 		if (IsTileType(tile, TileType::TunnelBridge)) {
@@ -1696,27 +1708,31 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
  * @param end_tile end tile of drag
  * @param start_tile start tile of drag
  * @param rt road type
- * @param axis direction
+ * @param track First piece of the drag, as selected by autoroad
  * @param start_half start tile starts in the 2nd half of tile
  * @param end_half end tile starts in the 2nd half of tile
  * @return the cost of this operation or an error
  */
-CommandCost CmdRemoveLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Axis axis, bool start_half, bool end_half)
+CommandCost CmdRemoveLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Track track, bool start_half, bool end_half)
 {
 	CommandCost cost(ExpensesType::Construction);
 
-	if (start_tile >= Map::Size()) return CMD_ERROR;
-	if (!ValParamRoadType(rt) || !IsValidAxis(axis)) return CMD_ERROR;
+	if (!ValParamRoadType(rt) || !IsValidTrack(track)) return CMD_ERROR;
 
-	/* Only drag in X or Y direction dictated by the direction variable */
-	if (axis == Axis::X && TileY(start_tile) != TileY(end_tile)) return CMD_ERROR; // x-axis
-	if (axis == Axis::Y && TileX(start_tile) != TileX(end_tile)) return CMD_ERROR; // y-axis
-
-	/* Swap start and ending tile, also the half-tile drag vars. */
-	if (start_tile > end_tile || (start_tile == end_tile && start_half)) {
-		std::swap(start_tile, end_tile);
-		std::swap(start_half, end_half);
+	/* Axis-aligned removal always proceeds in increasing tile order.
+	 * A diagonal starts with a specific corner, so keep the original order. */
+	if (track == TRACK_X || track == TRACK_Y) {
+		if (start_tile > end_tile || (start_tile == end_tile && start_half)) {
+			std::swap(start_tile, end_tile);
+			std::swap(start_half, end_half);
+		}
+	} else {
+		/* Preserve connections outside the selected path at both ends. */
+		start_half = true;
+		end_half = false;
 	}
+	Trackdir trackdir = GetRoadDragTrackdir(start_tile, end_tile, track);
+	if (trackdir == INVALID_TRACKDIR) return CMD_ERROR;
 
 	_defer_update_road_cache_one_way_state = true;
 	auto guard = scope_guard([]() {
@@ -1728,12 +1744,12 @@ CommandCost CmdRemoveLongRoad(DoCommandFlags flags, TileIndex end_tile, TileInde
 	TileIndex tile = start_tile;
 	CommandCost last_error = CMD_ERROR;
 	bool had_success = false;
-	/* Start tile is the small number. */
 	for (;;) {
-		RoadBits bits = AxisToRoadBits(axis);
-
-		if (tile == end_tile && !end_half) bits &= RoadBits{RoadBit::NW, RoadBit::NE};
-		if (tile == start_tile && start_half) bits &= RoadBits{RoadBit::SE, RoadBit::SW};
+		const DiagDirection dir = TrackdirToExitdir(trackdir);
+		const DiagDirection back = TrackdirToExitdir(ReverseTrackdir(trackdir));
+		RoadBits bits{};
+		if (tile != start_tile || !start_half) bits |= DiagDirToRoadBits(back);
+		if (tile != end_tile || end_half) bits |= DiagDirToRoadBits(dir);
 
 		/* try to remove the halves. */
 		if (bits.Any()) {
@@ -1743,7 +1759,7 @@ CommandCost CmdRemoveLongRoad(DoCommandFlags flags, TileIndex end_tile, TileInde
 				if (flags.Test(DoCommandFlag::Execute)) {
 					money_spent += ret.GetCost();
 					if (money_spent > 0 && money_spent > money_available) {
-						cost.SetAdditionalCashRequired(Command<Commands::RemoveRoadLong>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), end_tile, start_tile, rt, axis, start_half, end_half).GetCost());
+						cost.SetAdditionalCashRequired(Command<Commands::RemoveRoadLong>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), end_tile, start_tile, rt, track, start_half, end_half).GetCost());
 						return cost;
 					}
 					RemoveRoad(tile, flags, bits, rtt, false);
@@ -1764,7 +1780,8 @@ CommandCost CmdRemoveLongRoad(DoCommandFlags flags, TileIndex end_tile, TileInde
 
 		if (tile == end_tile) break;
 
-		tile += TileOffsByAxis(axis);
+		tile += TileOffsByDiagDir(dir);
+		trackdir = NextTrackdir(trackdir);
 	}
 
 	return had_success ? cost : last_error;

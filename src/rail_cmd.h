@@ -16,6 +16,9 @@
 #include "rail_type.h"
 #include "signal_type.h"
 
+/** Validate an autorail or autoroad drag and orient its first piece towards the end tile. */
+CommandCost ValidateAutoDrag(Trackdir *trackdir, TileIndex start, TileIndex end);
+
 enum class BuildRailTrackFlags : uint8_t {
 	None                  = 0,         ///< No flag set.
 	NoCustomBridgeHeads   = (1U << 0), ///< Disable custom bridge heads.
