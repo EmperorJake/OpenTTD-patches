@@ -38,6 +38,49 @@ struct RoadVehicleTest {
 	}
 };
 
+TEST_CASE_METHOD(RoadVehicleTest, "Only conventional corners limit articulated road vehicle speed")
+{
+	AutoRestoreBackup acceleration(_settings_game.vehicle.roadveh_acceleration_model, AccelerationModel::Realistic);
+	AutoRestoreBackup curves(_settings_game.vehicle.slow_road_vehicles_in_curves, true);
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, false);
+
+	REQUIRE(RoadVehicle::CanAllocateItem(2));
+	RoadVehicle *front = RoadVehicle::Create();
+	RoadVehicle *rear = RoadVehicle::Create();
+	front->SetFrontEngine();
+	rear->SetArticulatedPart();
+	front->SetNext(rear);
+	front->vcache.cached_max_speed = 200;
+	front->gcache.cached_max_track_speed = 160;
+	front->current_order.SetMaxSpeed(100);
+	front->state = TRACKDIR_X_NE;
+	front->direction = Direction::NE;
+	rear->state = TRACKDIR_UPPER_E;
+	rear->direction = Direction::E;
+	rear->frame = 3;
+
+	/* The rear part can still be on a corner after the front has left it. */
+	SetBit(front->rvflags, RVF_DIAGONAL_MOVEMENT);
+	CHECK(front->GetCurrentMaxSpeed() == 120);
+	ClrBit(front->rvflags, RVF_DIAGONAL_MOVEMENT);
+	SetBit(rear->rvflags, RVF_DIAGONAL_MOVEMENT);
+	CHECK(front->GetCurrentMaxSpeed() == 160);
+	front->current_order.SetMaxSpeed(50);
+	CHECK(front->GetCurrentMaxSpeed() == 100);
+
+	front->current_order.SetMaxSpeed(100);
+	ClrBit(rear->rvflags, RVF_DIAGONAL_MOVEMENT);
+	rear->state = TRACKDIR_X_NE;
+	rear->frame = 0;
+	CHECK(front->GetCurrentMaxSpeed() == 160);
+	rear->state = TRACKDIR_UPPER_E;
+	rear->frame = 3;
+	_settings_game.vehicle.diagonal_roads = true;
+	CHECK(front->GetCurrentMaxSpeed() == 160);
+	front->state = TRACKDIR_RVREV_NE;
+	CHECK(front->GetCurrentMaxSpeed() == 80);
+}
+
 TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with and without diagonal roads")
 {
 	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
@@ -50,6 +93,7 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	const bool flagged = GENERATE(true, false);
 	CAPTURE(static_cast<int>(type), side, static_cast<int>(turn), next, length, force_diagonals, flagged);
 	AutoRestoreBackup headless(_network_dedicated, true);
+	AutoRestoreBackup acceleration(_settings_game.vehicle.roadveh_acceleration_model, AccelerationModel::Original);
 	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, force_diagonals);
 	AutoRestoreBackup driving_side(_settings_game.vehicle.road_side, side);
 
@@ -87,6 +131,7 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	RoadVehicle *rear = RoadVehicle::Create();
 	front->SetFrontEngine();
 	front->dest_tile = end;
+	front->cur_speed = 160;
 	rear->SetArticulatedPart();
 	front->SetNext(rear);
 	for (RoadVehicle *v : {front, rear}) {
@@ -118,6 +163,10 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 		const int old_x = front->x_pos;
 		const int old_y = front->y_pos;
 		REQUIRE(IndividualRoadVehicleController(front, nullptr));
+		if (next == DiagDirDiff::Same && front->tile == end && front->frame == 0) {
+			/* Original acceleration applies its curve penalty on direction changes. */
+			REQUIRE((front->cur_speed == 160) == (flagged || force_diagonals));
+		}
 		if (step == 0) {
 			REQUIRE(front->state == turn);
 			REQUIRE(HasBit(front->rvflags, RVF_DIAGONAL_MOVEMENT) == (flagged || force_diagonals));

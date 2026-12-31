@@ -519,6 +519,27 @@ int RoadVehicle::GetEffectiveMaxSpeed() const
 	return std::max<uint16_t>(max_speed, std::min<uint16_t>(10, (this->vcache.cached_max_speed + 7) >> 3));
 }
 
+/** The global override also covers saves from before the per-part flag existed. */
+static bool UsesDiagonalMovement(const RoadVehicle *v)
+{
+	return HasBit(v->rvflags, RVF_DIAGONAL_MOVEMENT) || _settings_game.vehicle.diagonal_roads;
+}
+
+/** Only corner paths change with diagonal movement. Stops and reversing loops keep their normal limits. */
+static bool IsDiagonalRoadPiece(Trackdir dir, bool diagonal)
+{
+	return diagonal && IsValidTrackdir(dir) && !IsStraightRoadTrackdir(dir);
+}
+
+/** On some diagonals the last step crosses the tile boundary. The vehicle
+ * then straightens out on frame zero of the next road piece. */
+static bool IsFollowingDiagonalRoad(const RoadVehicle *v)
+{
+	const Trackdir dir = static_cast<Trackdir>(v->state);
+	return IsDiagonalRoadPiece(dir, UsesDiagonalMovement(v)) ||
+			(v->frame == 0 && IsValidTrackdir(dir) && !IsDiagonalDirection(v->direction));
+}
+
 /**
  * Calculates the maximum speed of the vehicle under its current conditions.
  * @return Maximum speed of the vehicle.
@@ -527,16 +548,13 @@ inline int RoadVehicle::GetCurrentMaxSpeed() const
 {
 	int max_speed = std::min<int>(this->GetEffectiveMaxSpeed(), this->gcache.cached_max_track_speed);
 
-	/* Limit speed to 50% while reversing, 75% in curves. */
+	/* Limit speed to 50% while reversing, 75% in conventional curves. */
 	for (const RoadVehicle *u = this; u != nullptr; u = u->Next()) {
 		if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Realistic) {
 			if (this->state <= RVSB_TRACKDIR_MASK && IsReversingRoadTrackdir((Trackdir)this->state)) {
 				max_speed = std::min(max_speed, this->gcache.cached_max_track_speed / 2);
-			} else if (!IsDiagonalDirection(u->direction)) {
-				// Are we in a curve and should slow down?
-				if (_settings_game.vehicle.slow_road_vehicles_in_curves) {
-					max_speed = std::min(max_speed, this->gcache.cached_max_track_speed * 3 / 4);
-				}
+			} else if (_settings_game.vehicle.slow_road_vehicles_in_curves && !IsDiagonalDirection(u->direction) && !IsFollowingDiagonalRoad(u)) {
+				max_speed = std::min(max_speed, this->gcache.cached_max_track_speed * 3 / 4);
 			}
 		}
 
@@ -1324,12 +1342,6 @@ static const RoadDriveEntry * const *GetRoadDriveData(RoadTramType rtt, bool dia
 	return (diagonal ? _road_drive_diagonal_data : _road_drive_data)[rtt];
 }
 
-/** The global override also covers saves from before the per-part flag existed. */
-static bool UsesDiagonalMovement(const RoadVehicle *v)
-{
-	return HasBit(v->rvflags, RVF_DIAGONAL_MOVEMENT) || _settings_game.vehicle.diagonal_roads;
-}
-
 /** Keep articulated parts on the same path even if the road is converted between them. */
 static bool UseDiagonalMovementOnEntry(const RoadVehicle *v, const RoadVehicle *prev, TileIndex tile, RoadTramType rtt)
 {
@@ -1891,6 +1903,9 @@ again:
 
 		/* Get position data for first frame on the new tile */
 		const bool use_diagonal = tile == v->tile && !no_advance_tile ? diagonal : next_diagonal;
+		/* The direction can change on either boundary of a diagonal piece. */
+		const bool diagonal_turn = !IsReversingRoadTrackdir(dir) &&
+				(IsDiagonalRoadPiece(static_cast<Trackdir>(v->state), diagonal) || IsDiagonalRoadPiece(dir, use_diagonal));
 		const RoadDriveEntry *rdp = GetRoadDriveData(rtt, use_diagonal)[(dir + (to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking];
 
 		int x = TileX(tile) * TILE_SIZE + rdp[start_frame].x;
@@ -1961,7 +1976,7 @@ again:
 		}
 		if (new_dir != v->direction) {
 			v->direction = new_dir;
-			if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Original) v->cur_speed -= v->cur_speed >> 2;
+			if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Original && !diagonal_turn) v->cur_speed -= v->cur_speed >> 2;
 		}
 		v->x_pos = x;
 		v->y_pos = y;
@@ -2092,8 +2107,10 @@ again:
 
 	Direction old_dir = v->direction;
 	if (new_dir != old_dir) {
+		if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Original && !IsFollowingDiagonalRoad(v)) {
+			v->cur_speed -= v->cur_speed >> 2;
+		}
 		v->direction = new_dir;
-		if (_settings_game.vehicle.roadveh_acceleration_model == AccelerationModel::Original) v->cur_speed -= v->cur_speed >> 2;
 
 		/* Delay the vehicle in curves by making it require one additional frame per turning direction (two in total).
 		 * This extends a normal inner curve from 8 to 10 frames. Shorter diagonal
