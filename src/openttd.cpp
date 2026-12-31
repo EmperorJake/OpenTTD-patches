@@ -296,7 +296,11 @@ static void WriteSavegameInfo(const char *name)
 	} else if (_sl_is_ext_version) {
 		type = " (extended)";
 	}
-	buffer.format("Savegame ver: {}{}\n", _sl_version, type);
+	if (_load_check_data.emperor_version != 0) {
+		buffer.format("Savegame ver: {} (Emperor, extended base {})\n", _load_check_data.emperor_version, _sl_version);
+	} else {
+		buffer.format("Savegame ver: {}{}\n", _sl_version, type);
+	}
 	if (!_sl_xv_version_label.empty()) {
 		buffer.format("    Version label: {}\n", _sl_xv_version_label);
 	}

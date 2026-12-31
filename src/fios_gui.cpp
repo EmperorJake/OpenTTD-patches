@@ -97,6 +97,7 @@ void LoadCheckData::Clear()
 	this->debug_config_data.clear();
 
 	this->sl_is_ext_version = false;
+	this->emperor_version = 0;
 	this->version_name.clear();
 }
 

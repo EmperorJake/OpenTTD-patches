@@ -49,6 +49,7 @@ struct LoadCheckData {
 	std::string debug_config_data;
 
 	bool sl_is_ext_version = false;
+	uint16_t emperor_version = 0; ///< On-disk Emperor version, or zero for other savegames.
 	std::string version_name;
 
 	LoadCheckData() : grf_compatibility()

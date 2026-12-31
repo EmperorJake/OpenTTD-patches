@@ -96,6 +96,11 @@
 
 static constexpr SaveLoadVersion SAVEGAME_VERSION_EXT = (SaveLoadVersion)(0x8000); ///< Savegame extension indicator mask
 
+/* Keep Emperor's on-disk versions well above JGRPP's range. The chunk layout
+ * still uses JGRPP's base version, including its separate upstream version. */
+static constexpr SaveLoadVersion SL_EMPEROR_V1 = static_cast<SaveLoadVersion>(0x4001);
+static_assert(SAVEGAME_VERSION == SLV_CUSTOM_SUBSIDY_DURATION, "Update the Emperor save header mapping when changing the JGRPP base version");
+
 SavegameType _savegame_type;      ///< type of savegame we are loading
 FileToSaveLoad _file_to_saveload; ///< File to save or load in the openttd loop.
 
@@ -3989,7 +3994,7 @@ static SaveLoadResult SaveFileToDisk(bool threaded)
 		/* We have written our stuff to memory, now write it to file! */
 		_sl.sf->Write(fmt->tag.data(), fmt->tag.size());
 
-		uint32_t version = TO_BE32((uint32_t) (SAVEGAME_VERSION | SAVEGAME_VERSION_EXT) << 16);
+		uint32_t version = TO_BE32(static_cast<uint32_t>(SL_EMPEROR_V1 | SAVEGAME_VERSION_EXT) << 16);
 		_sl.sf->Write(reinterpret_cast<uint8_t *>(&version), sizeof(version));
 
 		_sl.sf = fmt->init_write(_sl.sf, compression);
@@ -4271,6 +4276,14 @@ static SaveLoadResult DoLoad(std::shared_ptr<LoadFilter> reader, bool load_check
 			}
 
 			original_sl_version = _sl_version;
+
+			/* Only recognise known Emperor headers. Unknown versions must still
+			 * pass through the normal too-new checks below. */
+			if (_sl_is_ext_version && _sl_version == SL_EMPEROR_V1) {
+				if (load_check) _load_check_data.emperor_version = _sl_version;
+				Debug(sl, 1, "Emperor savegame version {}", _sl_version);
+				_sl_version = SLV_CUSTOM_SUBSIDY_DURATION;
+			}
 
 			if (_sl_version >= SLV_SAVELOAD_LIST_LENGTH) {
 				if (_sl_is_ext_version) {
