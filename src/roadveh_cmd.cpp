@@ -1328,15 +1328,6 @@ struct RoadDriveEntry {
 
 #include "table/roadveh_movement.h"
 
-/** Select the infrastructure under this part, which may differ from the vehicle's native type. */
-static bool HasDiagonalRoadMovement(TileIndex tile, RoadTramType rtt)
-{
-	if (_settings_game.vehicle.diagonal_roads) return true;
-	if (!MayHaveRoad(tile)) return false;
-	RoadType rt = GetRoadType(tile, rtt);
-	return rt != INVALID_ROADTYPE && GetRoadTypeInfo(rt)->flags.Test(RoadTypeFlag::DiagonalMovement);
-}
-
 static const RoadDriveEntry * const *GetRoadDriveData(RoadTramType rtt, bool diagonal)
 {
 	return (diagonal ? _road_drive_diagonal_data : _road_drive_data)[rtt];

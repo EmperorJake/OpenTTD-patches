@@ -12,6 +12,7 @@
 #include "../3rdparty/catch2/catch.hpp"
 #include "../core/backup_type.hpp"
 #include "../network/network.h"
+#include "../pathfinder/yapf/yapf.h"
 #include "../roadveh.h"
 #include "../settings_type.h"
 #include "../vehicle_func.h"
@@ -37,6 +38,44 @@ struct RoadVehicleTest {
 		DeallocateMap();
 	}
 };
+
+TEST_CASE_METHOD(RoadVehicleTest, "Road pathfinding charges curve penalties only on conventional corners")
+{
+	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
+	const RoadTramType layer = GENERATE(RoadTramType::Road, RoadTramType::Tram);
+	const bool force_diagonals = GENERATE(false, true);
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, force_diagonals);
+	AutoRestoreBackup penalty(_settings_game.pf.yapf.road_curve_penalty, 50u);
+
+	/* Both corners are in the same pathfinder segment. Only the first has a diagonal layer. */
+	const TileIndex start = TileXY(32, 32);
+	const TileIndex first = TileAddByDiagDir(start, DiagDirection::NE);
+	const TileIndex second = TileAddByDiagDir(first, DiagDirection::SE);
+	const TileIndex depot = TileAddByDiagDir(second, DiagDirection::NE);
+	MakeRoadNormal(start, ROAD_X, ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	MakeRoadNormal(first, ROAD_SW | ROAD_SE, ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	MakeRoadNormal(second, ROAD_NW | ROAD_NE, ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	MakeRoadDepot(depot, CompanyID{0}, DepotID{0}, DiagDirection::SW, type);
+	const RoadType special = AllocateRoadType(RoadTypeLabel{"DIAG"}, layer);
+	REQUIRE(special != INVALID_ROADTYPE);
+	_roadtypes[special].flags.Set(RoadTypeFlag::DiagonalMovement);
+	SetRoadType(first, layer, special);
+
+	REQUIRE(RoadVehicle::CanAllocateItem());
+	RoadVehicle *v = RoadVehicle::Create();
+	v->SetFrontEngine();
+	v->owner = CompanyID{0};
+	v->tile = start;
+	v->state = TRACKDIR_X_NE;
+	v->roadtype = type;
+	v->compatible_roadtypes.Set(type);
+	if (layer == GetRoadTramType(type)) v->compatible_roadtypes.Set(special);
+
+	const FindDepotData result = YapfRoadVehicleFindNearestDepot(v, 0);
+	REQUIRE(result.tile == depot);
+	const uint curves = force_diagonals ? 0 : (layer == GetRoadTramType(type) ? 1 : 2);
+	CHECK(result.best_length == 2 * YAPF_TILE_CORNER_LENGTH + YAPF_TILE_LENGTH + curves * _settings_game.pf.yapf.road_curve_penalty);
+}
 
 TEST_CASE_METHOD(RoadVehicleTest, "Only conventional corners limit articulated road vehicle speed")
 {

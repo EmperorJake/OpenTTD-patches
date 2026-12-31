@@ -16,6 +16,7 @@
 #include "track_func.h"
 #include "road.h"
 #include "road_map.h"
+#include "settings_type.h"
 #include "newgrf_engine.h"
 #include "tile_track_func.h"
 #include <array>
@@ -94,6 +95,15 @@ static_assert((RV_PATH_CACHE_SEGMENTS & RV_PATH_CACHE_SEGMENT_MASK) == 0, ""); /
 
 void RoadVehUpdateCache(RoadVehicle *v, bool same_length = false);
 void GetRoadVehSpriteSize(EngineID engine, uint &width, uint &height, int &xoffs, int &yoffs, EngineImageType image_type);
+
+/** Use the road or tramway on this tile, which may differ from the vehicle's native type. */
+inline bool HasDiagonalRoadMovement(TileIndex tile, RoadTramType rtt)
+{
+	if (_settings_game.vehicle.diagonal_roads) return true;
+	if (!MayHaveRoad(tile)) return false;
+	const RoadType rt = GetRoadType(tile, rtt);
+	return rt != INVALID_ROADTYPE && GetRoadTypeInfo(rt)->flags.Test(RoadTypeFlag::DiagonalMovement);
+}
 
 struct RoadVehPathCache {
 	std::array<TileIndex, RV_PATH_CACHE_SEGMENTS> tile;

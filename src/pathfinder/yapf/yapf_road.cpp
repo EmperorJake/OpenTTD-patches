@@ -132,8 +132,11 @@ protected:
 					break;
 			}
 		} else {
-			/* non-diagonal trackdir */
-			cost = YAPF_TILE_CORNER_LENGTH + Yapf().PfGetSettings().road_curve_penalty;
+			/* A corner trackdir is a straight path on diagonal roads. */
+			cost = YAPF_TILE_CORNER_LENGTH;
+			if (!HasDiagonalRoadMovement(tile, GetRoadTramType(Yapf().GetVehicle()->roadtype))) {
+				cost += Yapf().PfGetSettings().road_curve_penalty;
+			}
 		}
 		return cost;
 	}
