@@ -325,7 +325,7 @@ public:
 	{
 		switch (widget) {
 			case WID_LI_LOCATION:
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(this->tile);
 				} else {
 					ScrollMainWindowToTile(this->tile);
@@ -400,7 +400,6 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Peter Nelson (peter1138) - Spiritual descendant from NewGRF gods (since 0.4.5)",
 	"  Cyprian Klimaszewski (rito12) - General coding (since 16)",
 	"  Remko Bijker (Rubidium) - Coder and way more (since 0.4.5)",
-	"  Patric Stout (TrueBrain) - NoProgrammer (since 0.3), sys op",
 	"  Tyler Trahan (2TallTyler) - General / Time Lord (since 13)",
 	"  Richard Wheeler (zephyris) - Precision pixel production (since 15)",
 	"",
@@ -418,6 +417,7 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Zden\u011bk Sojka (SmatZ) - Bug finder and fixer (0.6 - 1.3)",
 	"  Jos\u00e9 Soler (Terkhen) - General coding (1.0 - 1.4)",
 	"  Christoph Mallon (Tron) - Programmer, code correctness police (0.3 - 0.5)",
+	"  Patric Stout (TrueBrain) - NoProgrammer (0.3 - 15)",
 	"  Thijs Marinussen (Yexo) - AI Framework, General (0.6 - 1.3)",
 	"  Leif Linse (Zuu) - AI/Game Script (1.2 - 1.6)",
 	"",
@@ -569,7 +569,7 @@ void ShowCostOrIncomeAnimation(int x, int y, int z, Money cost)
 		cost = -cost;
 		msg = STR_INCOME_FLOAT_INCOME;
 	}
-	AddTextEffect(msg, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, cost);
+	AddTextEffect(msg, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, cost.base());
 }
 
 /**
@@ -587,14 +587,14 @@ void ShowFeederIncomeAnimation(int x, int y, int z, Money transfer, Money income
 	Point pt = RemapCoords(x, y, z);
 
 	if (income == 0) {
-		AddTextEffect(STR_FEEDER, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, transfer);
+		AddTextEffect(STR_FEEDER, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, transfer.base());
 	} else {
 		StringID msg = STR_FEEDER_COST;
 		if (income < 0) {
 			income = -income;
 			msg = STR_FEEDER_INCOME;
 		}
-		AddTextEffect(msg, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, transfer, income);
+		AddTextEffect(msg, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, transfer.base(), income.base());
 	}
 }
 
@@ -729,13 +729,13 @@ struct TooltipsWindow : public Window
 		/* We can show tooltips while dragging tools. These are shown as long as
 		 * we are dragging the tool. Normal tooltips work with hover or rmb. */
 		switch (this->close_cond) {
-			case TooltipCloseCondition::RightClick: if (!_right_button_down) this->Close();; break;
+			case TooltipCloseCondition::RightClick: if (!IsRightButtonDown()) this->Close();; break;
 			case TooltipCloseCondition::Hover: if (!_mouse_hovering) this->Close();; break;
 			case TooltipCloseCondition::None: break;
 
 			case TooltipCloseCondition::HoverViewport:
 				if (_settings_client.gui.hover_delay_ms == 0) {
-					if (!_right_button_down) this->delete_next_mouse_loop = true;
+					if (!IsRightButtonDown()) this->delete_next_mouse_loop = true;
 				} else if (!_mouse_hovering) {
 					this->Close();
 					break;
@@ -1524,15 +1524,14 @@ struct ModifierKeyToggleWindow : Window {
 
 	void Close(int data = 0) override
 	{
-		_invert_shift = false;
-		_invert_ctrl = false;
+		_invert_pressed = {};
 		this->Window::Close();
 	}
 
 	void UpdateButtons()
 	{
-		this->SetWidgetLoweredState(WID_MKT_SHIFT, _shift_pressed);
-		this->SetWidgetLoweredState(WID_MKT_CTRL, _ctrl_pressed);
+		this->SetWidgetLoweredState(WID_MKT_SHIFT, IsShiftPressed());
+		this->SetWidgetLoweredState(WID_MKT_CTRL, IsCtrlPressed());
 		this->SetDirty();
 	}
 
@@ -1550,12 +1549,12 @@ struct ModifierKeyToggleWindow : Window {
 	{
 		switch (widget) {
 			case WID_MKT_SHIFT:
-				_invert_shift = !_invert_shift;
+				_invert_pressed.Flip(ControlInput::Shift);
 				UpdateButtons();
 				break;
 
 			case WID_MKT_CTRL:
-				_invert_ctrl = !_invert_ctrl;
+				_invert_pressed.Flip(ControlInput::Ctrl);
 				UpdateButtons();
 				break;
 		}

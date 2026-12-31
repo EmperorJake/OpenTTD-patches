@@ -422,7 +422,7 @@ struct CompanyFinancesWindow : Window {
 			case WID_CF_BALANCE_VALUE:
 			case WID_CF_LOAN_VALUE:
 			case WID_CF_OWN_VALUE: {
-				uint64_t max_value = GetParamMaxValue(this->max_money);
+				uint64_t max_value = GetParamMaxValue(this->max_money.base());
 				size.width = std::max(GetStringBoundingBox(GetString(STR_FINANCES_NEGATIVE_INCOME, max_value)).width, GetStringBoundingBox(GetString(STR_FINANCES_POSITIVE_INCOME, max_value)).width);
 				size.width += padding.width;
 				break;
@@ -519,20 +519,20 @@ struct CompanyFinancesWindow : Window {
 				break;
 
 			case WID_CF_INCREASE_LOAN: // increase loan
-				if (_shift_pressed) {
+				if (IsShiftPressed()) {
 					this->query_widget = WID_CF_INCREASE_LOAN;
 					ShowQueryString(GetString(STR_JUST_INT, 0), STR_FINANCES_BORROW_QUERY_CAPT, 20, this, CS_NUMERAL, QueryStringFlag::AcceptUnchanged);
 				} else {
-					Command<Commands::IncreaseLoan>::Post(STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY, _ctrl_pressed ? LoanCommand::Max : LoanCommand::Interval, 0);
+					Command<Commands::IncreaseLoan>::Post(STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY, IsCtrlPressed() ? LoanCommand::Max : LoanCommand::Interval, 0);
 				}
 				break;
 
 			case WID_CF_REPAY_LOAN: // repay loan
-				if (_shift_pressed) {
+				if (IsShiftPressed()) {
 					this->query_widget = WID_CF_REPAY_LOAN;
 					ShowQueryString(GetString(STR_JUST_INT, 0), STR_FINANCES_REPAY_QUERY_CAPT, 20, this, CS_NUMERAL, QueryStringFlag::AcceptUnchanged);
 				} else {
-					Command<Commands::DecreaseLoan>::Post(STR_ERROR_CAN_T_REPAY_LOAN, _ctrl_pressed ? LoanCommand::Max : LoanCommand::Interval, 0);
+					Command<Commands::DecreaseLoan>::Post(STR_ERROR_CAN_T_REPAY_LOAN, IsCtrlPressed() ? LoanCommand::Max : LoanCommand::Interval, 0);
 				}
 				break;
 
@@ -547,8 +547,8 @@ struct CompanyFinancesWindow : Window {
 		/* Was 'cancel' pressed or nothing entered? */
 		if (!str.has_value() || str->empty()) return;
 
-		auto llvalue = ParseInteger<uint64_t>(*str);
-		if (!llvalue.has_value()) return;
+		auto llvalue = ParseInteger<int64_t>(*str);
+		if (!llvalue.has_value() || *llvalue < 0) return;
 
 		if (this->query_widget == WID_CF_INCREASE_LOAN) {
 			const Company *c = Company::Get((CompanyID)this->window_number);
@@ -1028,7 +1028,7 @@ public:
 
 					LiveryScheme scheme = this->visible_schemes.GetNthSetBit(row).value();
 
-					if (_ctrl_pressed) {
+					if (IsCtrlPressed()) {
 						this->sel.schemes.Flip(scheme);
 					} else {
 						this->sel.schemes = scheme;
@@ -1062,7 +1062,7 @@ public:
 			/* Set company colour livery */
 			for (LiveryScheme scheme : this->visible_schemes) {
 				/* Changed colour for the selected scheme, or all visible schemes if CTRL is pressed. */
-				if (this->sel.schemes.Test(scheme) || _ctrl_pressed) {
+				if (this->sel.schemes.Test(scheme) || IsCtrlPressed()) {
 					Command<Commands::SetCompanyColour>::Post(scheme, widget == WID_SCL_PRI_COL_DROPDOWN, colour);
 				}
 			}
@@ -2414,7 +2414,7 @@ struct CompanyWindow : Window
 
 			case WID_C_VIEW_HQ: {
 				TileIndex tile = Company::Get((CompanyID)this->window_number)->location_of_HQ;
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(tile);
 				} else {
 					ScrollMainWindowToTile(tile);
@@ -2498,7 +2498,7 @@ struct CompanyWindow : Window
 
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
 	{
-		if (Command<Commands::BuildObject>::Post(STR_ERROR_CAN_T_BUILD_COMPANY_HEADQUARTERS, tile, OBJECT_HQ, 0) && !_shift_pressed) {
+		if (Command<Commands::BuildObject>::Post(STR_ERROR_CAN_T_BUILD_COMPANY_HEADQUARTERS, tile, OBJECT_HQ, 0) && !IsShiftPressed()) {
 			ResetObjectToPlace();
 			this->RaiseButtons();
 		}
@@ -2522,7 +2522,7 @@ struct CompanyWindow : Window
 			case WID_C_GIVE_MONEY: {
 				auto value = ParseInteger<uint64_t>(*str, 10, true);
 				if (!value.has_value()) return;
-				Money money = *value / GetCurrency().rate;
+				Money money = ClampTo<int64_t>(*value / GetCurrency().rate);
 				Command<Commands::GiveMoney>::Post(STR_ERROR_CAN_T_GIVE_MONEY, CommandCallback::GiveMoney, money, (CompanyID)this->window_number);
 				break;
 			}

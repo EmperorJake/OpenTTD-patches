@@ -1161,7 +1161,7 @@ static const NIVariable _niv_industries[] = {
 	NIV(0x6B, "cargo transported this month"),
 	NIV(0x6C, "cargo produced last month"),
 	NIV(0x6D, "cargo transported last month"),
-	NIV(0x6E, "date since cargo was delivered"),
+	NIV(0x6E, "date when cargo was last delivered"),
 	NIV(0x6F, "waiting input cargo"),
 	NIV(0x70, "production rate"),
 	NIV(0x71, "percentage of cargo transported last month"),
@@ -1394,7 +1394,7 @@ class NIHCargo : public NIHelper {
 
 		output.Print("  Weight: {}, Capacity multiplier: {}", spec->weight, spec->multiplier);
 		output.Print("  Initial payment: {}, Current payment: {}, Transit periods: ({}, {})",
-				spec->initial_payment, (int64_t)spec->current_payment, spec->transit_periods[0], spec->transit_periods[1]);
+				spec->initial_payment, spec->current_payment, spec->transit_periods[0], spec->transit_periods[1]);
 		output.Print("  Freight: {}, Town acceptance effect: {}, Town production effect: {}",
 				spec->is_freight ? "yes" : "no", spec->town_acceptance_effect, spec->town_production_effect);
 	}

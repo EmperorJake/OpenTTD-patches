@@ -1842,9 +1842,9 @@ void CallVehicleTicks()
 		int z = v->z_pos;
 
 		const Company *c = Company::Get(_current_company);
-		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, (Money)c->settings.engine_renew_money));
+		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, Money{c->settings.engine_renew_money}));
 		CommandCost res = Command<Commands::AutoreplaceVehicle>::Do(DoCommandFlag::Execute, v->index, false);
-		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, -(Money)c->settings.engine_renew_money));
+		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, -Money{c->settings.engine_renew_money}));
 
 		if (!IsLocalCompany()) continue;
 
@@ -5098,6 +5098,17 @@ bool VehiclesHaveSameOrderList(const Vehicle *v1, const Vehicle *v2)
 		o1 = v1->orders->GetNextNoWrap(o1);
 		o2 = v2->orders->GetNextNoWrap(o2);
 	}
+}
+
+/**
+ * Checks if two vehicles have the same shared list of orders.
+ * @param v1 First vehicle.
+ * @param v2 Second vehicle.
+ * @return True if same, false if different.
+ */
+bool VehiclesHaveSameSharedOrderList(const Vehicle *v1, const Vehicle *v2)
+{
+	return v1->FirstShared() == v2->FirstShared();
 }
 
 /** Vehicle sub-coordinate data for moving into a new tile. */

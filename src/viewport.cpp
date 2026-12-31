@@ -1771,6 +1771,28 @@ static void HighlightTownLocalAuthorityTiles(const TileInfo *ti)
 
 }
 
+static void DrawTileSelectionPointDrag(const TileInfo *ti)
+{
+	if (IsInsideSelectedRectangle(ti->x, ti->y)) {
+		/* Figure out the Z coordinate for the single dot. */
+		int z = 0;
+		FoundationPart foundation_part = FoundationPart::Normal;
+		if (ti->tileh & SLOPE_N) {
+			z += TILE_HEIGHT;
+			if (RemoveHalftileSlope(ti->tileh) == SLOPE_STEEP_N) z += TILE_HEIGHT;
+		}
+		if (IsHalftileSlope(ti->tileh)) {
+			Corner halftile_corner = GetHalftileSlopeCorner(ti->tileh);
+			if ((halftile_corner == Corner::W) || (halftile_corner == Corner::E)) z += TILE_HEIGHT;
+			if (halftile_corner != Corner::S) {
+				foundation_part = FoundationPart::Halftile;
+				if (IsSteepSlope(ti->tileh)) z -= TILE_HEIGHT;
+			}
+		}
+		DrawSelectionSprite(SPR_DOT, PAL_NONE, ti, z, foundation_part);
+	}
+}
+
 /**
  * Checks if the specified tile is selected and if so draws selection using correct selectionstyle.
  * @param *ti TileInfo Tile that is being drawn
@@ -1805,24 +1827,7 @@ static void DrawTileSelection(const TileInfo *ti)
 			break;
 
 		case HT_POINT:
-			if (IsInsideSelectedRectangle(ti->x, ti->y)) {
-				/* Figure out the Z coordinate for the single dot. */
-				int z = 0;
-				FoundationPart foundation_part = FoundationPart::Normal;
-				if (ti->tileh & SLOPE_N) {
-					z += TILE_HEIGHT;
-					if (RemoveHalftileSlope(ti->tileh) == SLOPE_STEEP_N) z += TILE_HEIGHT;
-				}
-				if (IsHalftileSlope(ti->tileh)) {
-					Corner halftile_corner = GetHalftileSlopeCorner(ti->tileh);
-					if ((halftile_corner == Corner::W) || (halftile_corner == Corner::E)) z += TILE_HEIGHT;
-					if (halftile_corner != Corner::S) {
-						foundation_part = FoundationPart::Halftile;
-						if (IsSteepSlope(ti->tileh)) z -= TILE_HEIGHT;
-					}
-				}
-				DrawSelectionSprite(SPR_DOT, PAL_NONE, ti, z, foundation_part);
-			}
+			DrawTileSelectionPointDrag(ti);
 			break;
 
 		case HT_RAIL:
@@ -1990,9 +1995,14 @@ static void ViewportAddLandscape()
 
 				bool no_ground_tiles = min_visible_height > 0;
 				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
-				if (_cur_ti.tile != INVALID_TILE && min_visible_height <= 0) {
-					DrawTileSelection(&_cur_ti);
-					DrawTileZoning(&_cur_ti);
+				if (_cur_ti.tile != INVALID_TILE) {
+					if (min_visible_height <= 0) {
+						DrawTileSelection(&_cur_ti);
+						DrawTileZoning(&_cur_ti);
+					} else if ((_thd.drawstyle & HT_DRAG_MASK) == HT_POINT) {
+						/* Point mode drag overlay extends outside the tile ground bounds, so ignore min_visible_height for this. */
+						DrawTileSelectionPointDrag(&_cur_ti);
+					}
 				}
 			}
 		}
@@ -5562,7 +5572,7 @@ HandleViewportClickedResult HandleViewportClicked(const Viewport *vp, int x, int
 		if (IsCompanyBuildableVehicleType(v)) {
 			v = v->First();
 			WindowClass wc = _thd.GetCallbackWnd()->window_class;
-			if (_ctrl_pressed && IsVehicleControlAllowed(v, _local_company)) {
+			if (IsCtrlPressed() && IsVehicleControlAllowed(v, _local_company)) {
 				StartStopVehicle(v, true);
 			} else if (wc != WindowClass::TemplateReplacementCreateTemplate && wc != WindowClass::TemplateReplacementGuiMain) {
 				ShowVehicleViewWindow(v);
@@ -5709,7 +5719,7 @@ void TileHighlightData::Reset()
  */
 bool TileHighlightData::IsDraggingDiagonal()
 {
-	return (this->place_mode & HT_DIAGONAL) != 0 && _ctrl_pressed && _left_button_down;
+	return (this->place_mode & HT_DIAGONAL) != 0 && IsCtrlPressed() && IsLeftButtonDown();
 }
 
 /**
@@ -6876,19 +6886,19 @@ EventState VpHandlePlaceSizingDrag()
 		return EventState::Handled;
 	}
 
-	if (_left_button_down && _special_mouse_mode == SpecialMouseMode::Dragging) {
+	if (IsLeftButtonDown() && _special_mouse_mode == SpecialMouseMode::Dragging) {
 		/* Only register a drag event when the mouse moved. */
 		if (_thd.new_pos.x == _thd.selstart.x && _thd.new_pos.y == _thd.selstart.y) return EventState::Handled;
 		_thd.selstart.x = _thd.new_pos.x;
 		_thd.selstart.y = _thd.new_pos.y;
 	}
 
-	if (_left_button_down || _thd.place_mode & HT_POLY) {
+	if (IsLeftButtonDown() || _thd.place_mode & HT_POLY) {
 		/* While dragging execute the drag procedure of the corresponding window (mostly VpSelectTilesWithMethod() ).
 		 * Do it even if the button is no longer pressed to make sure that OnPlaceDrag was called at least once. */
 		w->OnPlaceDrag(_thd.select_method, _thd.select_proc, GetTileBelowCursor());
 	}
-	if (_left_button_down) return EventState::Handled;
+	if (IsLeftButtonDown()) return EventState::Handled;
 
 	/* Mouse button released. */
 	_special_mouse_mode = SpecialMouseMode::None;
@@ -7421,7 +7431,7 @@ bool IsViewportMouseHoverActive()
 {
 	if (_settings_client.gui.hover_delay_ms == 0) {
 		/* right click mode */
-		return _right_button_down || _settings_client.gui.instant_tile_tooltip;
+		return IsRightButtonDown() || _settings_client.gui.instant_tile_tooltip;
 	} else {
 		/* normal mode */
 		return _mouse_hovering;

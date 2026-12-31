@@ -386,8 +386,8 @@ static bool GenericEngineValueVsRunningCostSorter(const GUIEngineListItem &a, co
 	/* Using double for more precision when comparing close values.
 	 * This shouldn't have any major effects in performance nor in keeping
 	 * the game in sync between players since it's used in GUI only in client side */
-	double v_a = (double)value_a / (double)r_a;
-	double v_b = (double)value_b / (double)r_b;
+	double v_a = static_cast<double>(value_a) / static_cast<double>(r_a.base());
+	double v_b = static_cast<double>(value_b) / static_cast<double>(r_b.base());
 	/* Use EngineID to sort if both have same power/running cost,
 	 * since we want consistent sorting.
 	 * Also if both have no power then sort with reverse of running cost to simulate
@@ -2094,7 +2094,7 @@ struct BuildVehicleWindow : BuildVehicleWindowBase {
 				}
 				this->SelectEngine(e);
 				this->SetDirty();
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->OnClick(pt, WID_BV_SHOW_HIDE, 1);
 				} else if (click_count > 1 && !this->listview_mode) {
 					this->OnClick(pt, WID_BV_BUILD, 1);
@@ -2957,7 +2957,7 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 			case WID_BV_LIST_LOCO: {
 				if (this->OnClickList(pt, widget, this->loco, false)) return;
 
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->OnClick(pt, WID_BV_SHOW_HIDE_LOCO, 1);
 				} else if (click_count > 1 && !this->listview_mode) {
 					this->OnClick(pt, WID_BV_BUILD_LOCO, 1);
@@ -3022,7 +3022,7 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 			case WID_BV_LIST_WAGON: {
 				if (this->OnClickList(pt, widget, this->wagon, true)) return;
 
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->OnClick(pt, WID_BV_SHOW_HIDE_WAGON, 1);
 				} else if (click_count > 1 && !this->listview_mode) {
 					this->OnClick(pt, WID_BV_BUILD_WAGON, 1);

@@ -414,7 +414,7 @@ bool DoCommandPImplementation(Commands cmd, TileIndex tile, const CommandPayload
 	 * However, in case of incoming network commands,
 	 * map generation or the pause button we do want
 	 * to execute. */
-	bool estimate_only = _shift_pressed && IsLocalCompany() &&
+	bool estimate_only = IsShiftPressed() && IsLocalCompany() &&
 			!_generating_world &&
 			!(intl_flags & DCIF_NETWORK_COMMAND) &&
 			!(intl_flags & DCIF_NO_ESTIMATE) &&
@@ -723,7 +723,7 @@ CommandCost DoCommandPInternal(Commands cmd, TileIndex tile, const CommandPayloa
 	}
 
 	SubtractMoneyFromCompany(_current_company, res2);
-	if (_networking) UpdateStateChecksum(res2.GetCost());
+	if (_networking) UpdateStateChecksum(res2.GetCost().base());
 
 	/* update signals if needed */
 	UpdateSignalsInBuffer();
@@ -794,10 +794,10 @@ void CommandCost::AddCost(CommandCost &&ret)
 std::string CommandCost::SummaryMessage(StringID cmd_msg) const
 {
 	if (this->Succeeded()) {
-		return fmt::format("Success: cost: {}", (int64_t) this->GetCost());
+		return fmt::format("Success: cost: {}", this->GetCost());
 	} else {
 		format_buffer buf;
-		buf.format("Failed: cost: {}", (int64_t) this->GetCost());
+		buf.format("Failed: cost: {}", this->GetCost());
 		if (cmd_msg != 0) {
 			buf.push_back(' ');
 			AppendStringInPlace(buf, cmd_msg);
@@ -872,7 +872,7 @@ void CommandCost::SetAdditionalCashRequired(Money cash)
 	if (this->AddInlineData(CommandCostInlineType::AdditionalCash)) {
 		this->inl.aux_data->additional_cash_required = cash;
 	} else {
-		this->inl.additional_cash_required = static_cast<int64_t>(cash);
+		this->inl.additional_cash_required = cash.base();
 	}
 }
 
