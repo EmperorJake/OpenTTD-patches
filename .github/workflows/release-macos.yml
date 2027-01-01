@@ -2,11 +2,6 @@ name: Release (MacOS)
 
 on:
   workflow_call:
-    inputs:
-      survey_key:
-        required: false
-        type: string
-        default: ""
 
 jobs:
   macos:
@@ -70,17 +65,6 @@ jobs:
         cmake --build . -j $(sysctl -n hw.logicalcpu) --target tools
         echo "::endgroup::"
 
-    - name: Import code signing certificates
-      if: ${{ false }} # disable for now
-      uses: Apple-Actions/import-codesign-certs@v7
-      with:
-        # The certificates in a PKCS12 file encoded as a base64 string
-        p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-        # The password used to import the PKCS12 file.
-        p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
-      # If this is run on a fork, there may not be a certificate set up - continue in this case
-      continue-on-error: true
-
     - name: Build arm64
       run: |
         mkdir build-arm64
@@ -94,7 +78,6 @@ jobs:
           -DHOST_BINARY_DIR=${GITHUB_WORKSPACE}/build-host \
           -DCMAKE_BUILD_TYPE=Release \
           -DOPTION_TRIM_PATH_PREFIX=ON \
-          -DOPTION_SURVEY_KEY=${{ inputs.survey_key }} \
           # EOF
         echo "::endgroup::"
 
@@ -116,8 +99,6 @@ jobs:
           -DHOST_BINARY_DIR=${GITHUB_WORKSPACE}/build-host \
           -DCMAKE_BUILD_TYPE=Release \
           -DOPTION_TRIM_PATH_PREFIX=ON \
-          -DOPTION_SURVEY_KEY=${{ inputs.survey_key }} \
-          -DCPACK_BUNDLE_APPLE_CERT_APP=${{ secrets.APPLE_DEVELOPER_CERTIFICATE_ID }} \
           "-DCPACK_BUNDLE_APPLE_CODESIGN_PARAMETER=--deep -f --options runtime" \
           -DAPPLE_UNIVERSAL_PACKAGE=1 \
           # EOF
@@ -134,7 +115,9 @@ jobs:
 
         echo "::group::Create universal binary"
         # Combine the `openttd` binaries from each build into a single file
-        lipo -create -output openttd-universal ../build-*/openttd
+        lipo -create -output openttd-universal ../build-arm64/openttd ../build-x64/openttd
+        lipo -verify_arch arm64 x86_64 openttd-universal
+        codesign --force --sign - openttd-universal
         mv openttd-universal openttd
         echo "::endgroup::"
 
@@ -148,48 +131,10 @@ jobs:
         rm -f bundles/*.sha256
         echo "::endgroup::"
 
-    - name: Notarize
-      env:
-        AC_USERNAME: ${{ secrets.APPLE_DEVELOPER_APP_USERNAME }}
-        AC_PASSWORD: ${{ secrets.APPLE_DEVELOPER_APP_PASSWORD }}
-        AC_TEAM_ID: ${{ secrets.APPLE_DEVELOPER_TEAM_ID }}
-      run: |
-        if [ -z "${AC_USERNAME}" ]; then
-            # We may be running on a fork that doesn't have notarization secrets set up; skip this step
-            echo No notarization secrets set up, skipping.
-            exit 0
-        fi
-
-        xcrun notarytool store-credentials --apple-id "${AC_USERNAME}" --password "${AC_PASSWORD}" --team-id "${AC_TEAM_ID}" openttd
-        cd build-x64
-        ../os/macosx/notarize.sh
-
-    - name: Build zip
-      run: |
-        cd build-x64
-
-        pushd _CPack_Packages/*/Bundle/openttd-*/
-
-        # Remove the Applications symlink from the staging folder
-        rm -f Applications
-
-        # Remove the original dmg built by CPack to avoid a conflict when resolving
-        # the zip_filename variable below
-        rm -f ../*.dmg
-
-        zip_filename=(../openttd-*)
-
-        # Package up the existing, notarised .app into a zip file
-        zip -r -9 ${zip_filename}.zip OpenTTD.app
-
-        popd
-
-        # Now move it into place to be uploaded
-        mv _CPack_Packages/*/Bundle/openttd-*.zip bundles/
-
     - name: Store bundles
       uses: actions/upload-artifact@v7
       with:
         name: openttd-macos-universal
-        path: build-x64/bundles
+        path: build-x64/bundles/*.dmg
+        if-no-files-found: error
         retention-days: 5

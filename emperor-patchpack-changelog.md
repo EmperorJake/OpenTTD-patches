@@ -1,8 +1,11 @@
 ## Emperor Patchpack Changelog
 
-### v0.1.0 (unreleased)
+### v0.1.0-rc1 (prerelease)
 
 * Add diagonal roads and tramways, including NewGRF support for selecting diagonal movement.
+* Fix custom bridgeheads for diagonal roads.
+
+For multiplayer, use the same Emperor Patchpack build on every client and the server.
 
 ## Upstream JGRPP changelog
 

@@ -2,11 +2,6 @@ name: Release (Linux)
 
 on:
   workflow_call:
-    inputs:
-      survey_key:
-        required: false
-        type: string
-        default: ""
 
 jobs:
   linux:
@@ -130,14 +125,14 @@ jobs:
           -DOPTION_COMPRESS_DEBUG=ON \
           -DOPTION_LTO=ON \
           -DOPTION_TRIM_PATH_PREFIX=ON \
-          -DOPTION_SURVEY_KEY=${{ inputs.survey_key }} \
           -DOPTION_PACKAGE_DEPENDENCIES=ON \
           # EOF
         echo "::endgroup::"
 
         echo "::group::Build"
         echo "Running on $(nproc) cores"
-        cmake --build . -j $(nproc) --target openttd
+        cmake --build . -j $(nproc) --target openttd openttd_test
+        ctest -j $(nproc) --output-on-failure --no-tests=error --timeout 120
         echo "::endgroup::"
 
     - name: Create bundles
@@ -157,5 +152,6 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: openttd-linux-generic
-        path: build/bundles
+        path: build/bundles/*.tar.xz
+        if-no-files-found: error
         retention-days: 5

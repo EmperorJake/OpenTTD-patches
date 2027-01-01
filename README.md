@@ -1,4 +1,4 @@
-## Emperor Patchpack version 0.1.0 (in development)
+## Emperor Patchpack version 0.1.0-rc1 (prerelease)
 
 Emperor Patchpack is a standalone version of [OpenTTD](https://www.openttd.org/) based on [JGR's Patchpack (JGRPP)](https://github.com/JGRennison/OpenTTD-patches).
 It adds diagonal roads and tramways to the features inherited from JGRPP.

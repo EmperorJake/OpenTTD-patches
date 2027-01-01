@@ -85,7 +85,6 @@ if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
 
     if(NOT TAG STREQUAL "" AND REV_MODIFIED EQUAL 0)
         set(REV_VERSION "${TAG}")
-        string(REGEX REPLACE "^emperor-patchpack-" "" REV_RELEASE "${TAG}")
         set(REV_ISTAG 1)
     else()
         set(REV_VERSION "emperor-patchpack-${REV_RELEASE}-dev-g${SHORTHASH}${HASHSUFFIX}")
@@ -147,6 +146,11 @@ else()
     set(REV_HASH "unknown")
     set(REV_ISTAG 0)
     set(REV_ISSTABLETAG 0)
+endif()
+
+# Tagged builds and their source archives must report the same content version.
+if(REV_ISTAG)
+    string(REGEX REPLACE "^emperor-patchpack-" "" REV_RELEASE "${REV_VERSION}")
 endif()
 
 # Extract REV_YEAR and REV_DATE from REV_ISODATE

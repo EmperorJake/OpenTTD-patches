@@ -1,83 +1,65 @@
-name: Release
+name: Emperor Patchpack prerelease
 
 on:
+  push:
+    tags:
+      - 'emperor-patchpack-*-rc*'
   workflow_dispatch:
-    inputs:
-      ref:
-        description: 'Ref to build (for Pull Requests, use refs/pull/NNN/head)'
-        required: true
-#  repository_dispatch:
-#    # client_payload should be the same as the inputs for workflow_dispatch.
-#    types:
-#    - Build*
-#  release:
-#    types:
-#    - published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emperor-prerelease-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   source:
-    name: Source
-
     uses: ./.github/workflows/release-source.yml
-    secrets: inherit
-
-  docs:
-    name: Docs
-    needs: source
-
-    uses: ./.github/workflows/release-docs.yml
-    secrets: inherit
-
-    with:
-      version: ${{ needs.source.outputs.version }}
 
   linux:
-    name: Linux (Generic)
     needs: source
-
     uses: ./.github/workflows/release-linux.yml
-    secrets: inherit
-
-    with:
-      survey_key: ${{ needs.source.outputs.survey_key }}
-
-  linux_distros:
-    name: Linux (Distros)
-    needs: source
-
-    uses: ./.github/workflows/release-linux-distros.yml
-    secrets: inherit
-
-    with:
-      survey_key: ${{ needs.source.outputs.survey_key }}
-
-  linux-dedicated:
-    name: Linux (Dedicated)
-    needs: source
-
-    uses: ./.github/workflows/release-linux-dedicated.yml
-    secrets: inherit
-
-    with:
-      survey_key: ${{ needs.source.outputs.survey_key }}
 
   macos:
-    name: MacOS
     needs: source
-
     uses: ./.github/workflows/release-macos.yml
-    secrets: inherit
-
-    with:
-      survey_key: ${{ needs.source.outputs.survey_key }}
 
   windows:
-    name: Windows
     needs: source
-
     uses: ./.github/workflows/release-windows.yml
-    secrets: inherit
 
-    with:
-      is_tag: ${{ needs.source.outputs.is_tag }}
-      survey_key: ${{ needs.source.outputs.survey_key }}
+  prerelease:
+    if: github.ref_type == 'tag' && needs.source.outputs.is_tag == '1'
+    needs: [source, linux, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: openttd-*
+          path: assets
+          merge-multiple: true
+
+      - name: Verify packages and create draft prerelease
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          packages=(
+            openttd-"$TAG"-windows-win64.zip
+            openttd-"$TAG"-macos-universal.dmg
+            openttd-"$TAG"-linux-generic-amd64.tar.xz
+            openttd-"$TAG"-source.tar.xz
+          )
+          for file in "${packages[@]}"; do
+            test -s "$file" || { echo "Missing package: $file"; exit 1; }
+          done
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release create "$TAG" --verify-tag --draft --prerelease \
+            --title "Emperor Patchpack ${TAG#emperor-patchpack-}" \
+            --notes-file release-notes.md "${packages[@]}" SHA256SUMS
