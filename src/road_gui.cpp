@@ -774,6 +774,12 @@ struct BuildRoadToolbarWindow : Window {
 		if (select_proc == DDSP_PLACE_AUTOROAD) {
 			if (_thd.next_drawstyle & HT_LINE) {
 				_place_road_track = static_cast<Track>(_thd.next_drawstyle & HT_DIR_MASK);
+				if (!_remove_button_clicked && _place_road_track != TRACK_X && _place_road_track != TRACK_Y) {
+					const TileIndex start = TileVirtXY(_thd.selstart.x, _thd.selstart.y);
+					const TileIndex end = TileVirtXY(_thd.selend.x, _thd.selend.y);
+					SetAutoroadPreview(PreviewRoadDrag(start, end, _cur_roadtype, _place_road_track,
+							_one_way_button_clicked ? DisallowedRoadDirection::Northbound : DisallowedRoadDirections{}));
+				}
 			} else {
 				/* Keep the original half-road selection for clicks within one tile. */
 				const int x = _tile_fract_coords.x;

@@ -1622,9 +1622,10 @@ static Trackdir GetRoadDragTrackdir(TileIndex start, TileIndex end, Track track)
  * @param is_ai defines two different behaviors for this command:
  *      - false = Build up to an obstacle. Do not build the first and last roadbits unless they can be connected to something, or if we are building a single tile
  *      - true = Fail if an obstacle is found. Always take into account start_half and end_half. This behavior is used for scripts
+ * @param preview Optional per-tile results in drag order for the construction preview.
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Track track, DisallowedRoadDirections drd, bool start_half, bool end_half, bool is_ai)
+static CommandCost BuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Track track, DisallowedRoadDirections drd, bool start_half, bool end_half, bool is_ai, std::vector<bool> *preview)
 {
 	if (!ValParamRoadType(rt) || !IsValidDisallowedRoadDirections(drd)) return CMD_ERROR;
 	Trackdir trackdir = GetRoadDragTrackdir(start_tile, end_tile, track);
@@ -1652,11 +1653,6 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 	TileIndex tile = start_tile;
 	bool had_success = false;
 
-	_defer_update_road_cache_one_way_state = true;
-	auto guard = scope_guard([]() {
-		FlushDeferredUpdateRoadCachedOneWayStates();
-	});
-
 	/* Start tile is the first tile clicked by the user. */
 	for (;;) {
 		const DiagDirection dir = TrackdirToExitdir(trackdir);
@@ -1673,6 +1669,7 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 		}
 
 		CommandCost ret = Command<Commands::BuildRoad>::Do(flags, tile, bits, rt, drd, TownID::Invalid(), is_ai ? BuildRoadFlags::NoCustomBridgeHeads : BuildRoadFlags::None);
+		if (preview != nullptr) preview->push_back(ret.Succeeded() || ret.GetErrorMessage() == STR_ERROR_ALREADY_BUILT);
 		if (ret.Failed()) {
 			last_error = std::move(ret);
 			if (last_error.GetErrorMessage() != STR_ERROR_ALREADY_BUILT) {
@@ -1700,6 +1697,25 @@ CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex
 	}
 
 	return had_success ? cost : last_error;
+}
+
+CommandCost CmdBuildLongRoad(DoCommandFlags flags, TileIndex end_tile, TileIndex start_tile, RoadType rt, Track track, DisallowedRoadDirections drd, bool start_half, bool end_half, bool is_ai)
+{
+	_defer_update_road_cache_one_way_state = true;
+	auto guard = scope_guard([]() {
+		FlushDeferredUpdateRoadCachedOneWayStates();
+	});
+	return BuildLongRoad(flags, end_tile, start_tile, rt, track, drd, start_half, end_half, is_ai, nullptr);
+}
+
+/** Test a multi-tile drag without building. Tiles beyond the first blocking obstacle remain red. */
+std::vector<bool> PreviewRoadDrag(TileIndex start, TileIndex end, RoadType rt, Track track, DisallowedRoadDirections drd)
+{
+	std::vector<bool> preview;
+	const DoCommandFlags flags = CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRoadLong>()).Set(DoCommandFlag::QueryCost);
+	BuildLongRoad(flags, end, start, rt, track, drd, false, true, false, &preview);
+	preview.resize(DistanceManhattan(start, end) + 1, false);
+	return preview;
 }
 
 /**

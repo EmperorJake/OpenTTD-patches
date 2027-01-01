@@ -458,6 +458,7 @@ static std::vector<FixedVehicleViewportRouteOverlay> _vp_fixed_route_overlays;
 static void MarkRoutePathsDirty(const std::vector<DrawnPathRouteTileLine> &lines);
 
 TileHighlightData _thd;
+static std::vector<bool> _autoroad_preview;
 static TileInfo _cur_ti;
 bool _draw_bounding_boxes = false;
 bool _draw_dirty_blocks = false;
@@ -1845,12 +1846,9 @@ static void DrawTileSelection(const TileInfo *ti)
 				if (type < HT_DIR_END && !is_redsq) {
 					PaletteID palette = _thd.square_palette;
 					if (type != HT_DIR_X && type != HT_DIR_Y) {
-						/* A level foundation can support the bend around the raised corner. */
-						const Slope slope = GetTileSlope(ti->tile);
-						if (IsSlopeWithOneCornerRaised(slope) && (!_settings_game.construction.build_on_slopes ||
-								!HasTrack(CornerToTrackBits(GetHighestSlopeCorner(slope)), static_cast<Track>(type)))) {
-							palette = PALETTE_SEL_TILE_RED;
-						}
+						/* Each step of the zigzag crosses one tile edge. */
+						const uint step = DistanceManhattan(TileVirtXY(_thd.selstart.x, _thd.selstart.y), ti->tile);
+						if (step < _autoroad_preview.size() && !_autoroad_preview[step]) palette = PALETTE_SEL_TILE_RED;
 					}
 					DrawTileSelectionRect(ti, palette);
 				}
@@ -5255,6 +5253,14 @@ static void SetSelectionTilesDirty()
 	}
 }
 
+
+/** Refresh the colours even when only the buildability of the selection changes. */
+void SetAutoroadPreview(std::vector<bool> preview)
+{
+	if (_autoroad_preview == preview) return;
+	_autoroad_preview = std::move(preview);
+	if ((_thd.drawstyle & HT_DRAG_MASK) == HT_LINE) SetSelectionTilesDirty();
+}
 
 void SetSelectionRed(bool b)
 {

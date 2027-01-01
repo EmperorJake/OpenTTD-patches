@@ -18,6 +18,7 @@
 
 void DrawRoadDepotSprite(int x, int y, DiagDirection dir, RoadType rt);
 bool UpdateNearestTownForRoadTiles(bool invalidate);
+std::vector<bool> PreviewRoadDrag(TileIndex start, TileIndex end, RoadType rt, Track track, DisallowedRoadDirections drd);
 
 enum class BuildRoadFlags : uint8_t {
 	None                  = 0,         ///< No flag set.
