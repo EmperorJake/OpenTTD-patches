@@ -10786,12 +10786,12 @@ ERROR: IsEnd() is invalid as Begin() is never called
   IsGotoWaypointOrder(): false
   IsConditionalOrder():  false
   IsCurrentOrderPartOfOrderList(): false
-  GetOrderFlags():       8
-  GetOrderFlags():       8
+  GetOrderFlags():       9
+  GetOrderFlags():       9
   GetOrderJumpTo():      -1
   RemoveOrder():         true
   SetOrderFlags():       true
-  GetOrderFlags():       64
+  GetOrderFlags():       65
   GetOrderDestination(): 33411
   CopyOrders():          false
   CopyOrders():          true
