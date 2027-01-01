@@ -131,7 +131,7 @@ jobs:
 
         echo "::group::Build"
         echo "Running on $(nproc) cores"
-        cmake --build . -j $(nproc) --target openttd openttd_test
+        cmake --build . -j $(nproc) --target all openttd_test
         ctest -j $(nproc) --output-on-failure --no-tests=error --timeout 120
         echo "::endgroup::"
 
