@@ -201,7 +201,7 @@ void ClientNetworkContentSocketHandler::RequestContentList(ContentType type)
 	 * issue on https://github.com/OpenTTD/bananas-api asking for this.
 	 */
 
-	p->Send_string("jgrpp");
+	p->Send_string("emperor-patchpack");
 	p->Send_string(_openttd_release_version);
 
 	this->SendPacket(std::move(p));

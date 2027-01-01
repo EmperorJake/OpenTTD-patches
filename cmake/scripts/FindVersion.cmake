@@ -11,6 +11,15 @@ endif()
 # Finds the current version of the current folder.
 #
 
+# Use the patchpack version independently of the OpenTTD content version.
+set(REV_RELEASE "0.1.0")
+if(EXISTS "${CMAKE_SOURCE_DIR}/.ottdrev-vc")
+    file(STRINGS "${CMAKE_SOURCE_DIR}/.ottdrev-vc" VERSION_LINE LIMIT_COUNT 1)
+    if(VERSION_LINE MATCHES "^emperor-patchpack-([0-9]+[.][0-9]+[.][0-9]+)")
+        set(REV_RELEASE "${CMAKE_MATCH_1}")
+    endif()
+endif()
+
 find_package(Git QUIET)
 # ${CMAKE_SOURCE_DIR}/.git may be a directory or a regular file
 if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
@@ -58,23 +67,13 @@ if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
     string(REGEX REPLACE "([0-9]+)-([0-9]+)-([0-9]+).*" "\\1\\2\\3" COMMITDATE "${COMMITDATE}")
     set(REV_ISODATE "${COMMITDATE}")
 
-    # Get the branch
-    execute_process(COMMAND ${GIT_EXECUTABLE} -C "${CMAKE_SOURCE_DIR}" symbolic-ref -q HEAD
-                    OUTPUT_VARIABLE BRANCH
-                    OUTPUT_STRIP_TRAILING_WHITESPACE
-                    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-                    ERROR_QUIET
-    )
-    string(REGEX REPLACE ".*/" "" BRANCH "${BRANCH}")
-
-    # Get the tag
-    execute_process(COMMAND ${GIT_EXECUTABLE} -C "${CMAKE_SOURCE_DIR}" describe --tags --abbrev=9 --dirty=-m
+    # Only an exact Emperor Patchpack tag identifies a release.
+    execute_process(COMMAND ${GIT_EXECUTABLE} -C "${CMAKE_SOURCE_DIR}" describe --tags --exact-match --match "emperor-patchpack-[0-9]*" HEAD
                     OUTPUT_VARIABLE TAG
                     OUTPUT_STRIP_TRAILING_WHITESPACE
                     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                     ERROR_QUIET
     )
-    string(REGEX REPLACE "\^0$" "" TAG "${TAG}")
 
     if(REV_MODIFIED EQUAL 0)
         set(HASHSUFFIX "")
@@ -84,32 +83,15 @@ if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
         set(HASHSUFFIX "-u")
     endif()
 
-    # Set the version string
-    if(NOT TAG STREQUAL "")
+    if(NOT TAG STREQUAL "" AND REV_MODIFIED EQUAL 0)
         set(REV_VERSION "${TAG}")
+        string(REGEX REPLACE "^emperor-patchpack-" "" REV_RELEASE "${TAG}")
         set(REV_ISTAG 1)
-
-        string(REGEX REPLACE "^[0-9.]+$" "" STABLETAG "${TAG}")
-        if(STABLETAG STREQUAL "")
-            set(REV_ISSTABLETAG 1)
-        else()
-            set(REV_ISSTABLETAG 0)
-        endif()
     else()
-        set(REV_VERSION "${REV_ISODATE}-${BRANCH}-g${SHORTHASH}${HASHSUFFIX}")
+        set(REV_VERSION "emperor-patchpack-${REV_RELEASE}-dev-g${SHORTHASH}${HASHSUFFIX}")
         set(REV_ISTAG 0)
-        set(REV_ISSTABLETAG 0)
     endif()
-
-    if(EXISTS "${CMAKE_SOURCE_DIR}/.ottdrev-vc")
-        file(READ "${CMAKE_SOURCE_DIR}/.ottdrev-vc" OTTDREVVC)
-        string(REPLACE "\n" ";" OTTDREVVC "${OTTDREVVC}")
-        list(GET OTTDREVVC 0 OTTDREV)
-        string(REPLACE "\t" ";" OTTDREV "${OTTDREV}")
-        list(GET OTTDREV 0 REV_RELEASE)
-    else()
-        set(REV_RELEASE "jgrpp-0.0")
-    endif()
+    set(REV_ISSTABLETAG 0)
 
     # Restore LC_ALL
     set(ENV{LC_ALL} "${SAVED_LC_ALL}")
@@ -120,7 +102,6 @@ elseif(EXISTS "${CMAKE_SOURCE_DIR}/.ottdrev-vc")
     list(GET OTTDREVVC 1 SRCHASH)
     string(REPLACE "\t" ";" OTTDREV "${OTTDREV}")
     list(GET OTTDREV 0 REV_VERSION)
-    list(GET OTTDREV 0 REV_RELEASE)
     list(GET OTTDREV 1 REV_ISODATE)
     list(GET OTTDREV 2 REV_MODIFIED)
     list(GET OTTDREV 3 REV_HASH)
@@ -158,20 +139,15 @@ elseif(EXISTS "${CMAKE_SOURCE_DIR}/.ottdrev")
     list(GET OTTDREV 3 REV_HASH)
     list(GET OTTDREV 4 REV_ISTAG)
     list(GET OTTDREV 5 REV_ISSTABLETAG)
-    set(REV_RELEASE "jgrpp-0.0")
 else()
     message(WARNING "No version detected; this build will NOT be network compatible")
-    set(REV_VERSION "norev0000")
-    set(REV_RELEASE "jgrpp-0.0")
+    set(REV_VERSION "emperor-patchpack-${REV_RELEASE}-dev-norev0000")
     set(REV_ISODATE "19700101")
     set(REV_MODIFIED 1)
     set(REV_HASH "unknown")
     set(REV_ISTAG 0)
     set(REV_ISSTABLETAG 0)
 endif()
-
-string(REGEX MATCH "^jgrpp-[0-9]+(\.[0-9]+)?(\.[0-9]+)?" REV_RELEASE "${REV_RELEASE}")
-string(REPLACE "jgrpp-" "" REV_RELEASE "${REV_RELEASE}")
 
 # Extract REV_YEAR and REV_DATE from REV_ISODATE
 string(SUBSTRING "${REV_ISODATE}" 0 4 REV_YEAR)

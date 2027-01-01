@@ -1,4 +1,10 @@
-## JGR's Patchpack Changelog
+## Emperor Patchpack Changelog
+
+### v0.1.0 (unreleased)
+
+* Add diagonal roads and tramways, including NewGRF support for selecting diagonal movement.
+
+## Upstream JGRPP changelog
 
 * * *
 

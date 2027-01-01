@@ -53,7 +53,7 @@ install(FILES
                 ${CMAKE_SOURCE_DIR}/CONTRIBUTING.md
                 ${CMAKE_SOURCE_DIR}/changelog.md
                 ${CMAKE_SOURCE_DIR}/known-bugs.md
-                ${CMAKE_SOURCE_DIR}/jgrpp-changelog.md
+                ${CMAKE_SOURCE_DIR}/emperor-patchpack-changelog.md
         DESTINATION ${DOCS_DESTINATION_DIR}
         COMPONENT docs)
 
@@ -133,12 +133,12 @@ endif()
 set(CPACK_SYSTEM_NAME "${ARCHITECTURE}")
 
 set(CPACK_PACKAGE_NAME "openttd")
-set(CPACK_PACKAGE_VENDOR "OpenTTD (JGRPP)")
-set(CPACK_PACKAGE_DESCRIPTION "OpenTTD (JGRPP)")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OpenTTD (JGRPP)")
-set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/JGRennison/OpenTTD-patches")
-set(CPACK_PACKAGE_CONTACT "https://github.com/JGRennison/OpenTTD-patches")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "OpenTTD-JGRPP")
+set(CPACK_PACKAGE_VENDOR "OpenTTD (Emperor Patchpack)")
+set(CPACK_PACKAGE_DESCRIPTION "OpenTTD (Emperor Patchpack)")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OpenTTD (Emperor Patchpack)")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/EmperorJake/OpenTTD-patches")
+set(CPACK_PACKAGE_CONTACT "https://github.com/EmperorJake/OpenTTD-patches")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "OpenTTD-Emperor-Patchpack")
 set(CPACK_PACKAGE_CHECKSUM "SHA256")
 
 if((APPLE OR WIN32) AND EXISTS ${PANDOC_EXECUTABLE})

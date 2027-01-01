@@ -1,6 +1,8 @@
-## JGR's Patchpack version 0.74.0
+## Emperor Patchpack version 0.1.0 (in development)
 
-This is a collection of features and other modifications applied to [OpenTTD](http://www.openttd.org/).  
+Emperor Patchpack is a standalone version of [OpenTTD](https://www.openttd.org/) based on [JGR's Patchpack (JGRPP)](https://github.com/JGRennison/OpenTTD-patches).
+It adds diagonal roads and tramways to the features inherited from JGRPP.
+
 It's a separate version of the game which can be installed and played alongside the standard game, not a loadable mod (NewGRF, script, or so on).
 
 This is mainly intended to be used by players who are already familiar with the standard game and how to play it.  
@@ -20,13 +22,13 @@ section "Licensing" below for details,
 
 See [below](#openttd) for the original OpenTTD readme.
 
-See [jgrpp-changelog.md](jgrpp-changelog.md) for the changelog.
+See [emperor-patchpack-changelog.md](emperor-patchpack-changelog.md) for the changelog.
 
-See the [wiki](https://github.com/JGRennison/OpenTTD-patches/wiki) for guides on how to use some of the included features.
+See the [JGRPP wiki](https://github.com/JGRennison/OpenTTD-patches/wiki) for guides on how to use some of the included features.
 
 See [installation.md](/installation.md) for instructions on how to install.
 
-The TT-Forums thread for this patchpack can be found [here](https://www.tt-forums.net/viewtopic.php?f=33&t=73469).
+The TT-Forums thread for JGRPP can be found [here](https://www.tt-forums.net/viewtopic.php?f=33&t=73469).
 
 (Nearly all of the patches which are listed below have been modified, fixed or extended in some way, and so are not the same as the originals which are linked).
 
@@ -67,7 +69,7 @@ The TT-Forums thread for this patchpack can be found [here](https://www.tt-forum
 #### Roads and Road Vehicles
 
 * One-way road and road vehicle overtaking enhancements.  
-  See the [wiki](https://github.com/JGRennison/OpenTTD-patches/wiki/One-way-roads) for full details.
+  See the [JGRPP wiki](https://github.com/JGRennison/OpenTTD-patches/wiki/One-way-roads) for full details.
 * Add setting to allow articulated road vehicles to overtake other vehicles.
 * Add setting to control road vehicle re-routing on road layout changes.
 * Disallow ordering ordinary road vehicles to tram depots and vice versa.
@@ -337,16 +339,16 @@ The TT-Forums thread for this patchpack can be found [here](https://www.tt-forum
 * Various extensions to the NewGRF developer debug tools.
 * Various performance improvements.
 * Various minor fixes, see changelog.
-* [NewGRF specification additions](docs/newgrf-additions.html) ([online copy](https://jgrennison.github.io/OpenTTD-patches/newgrf-additions.html)).
-* [NML specification additions](docs/newgrf-additions-nml.html) ([online copy](https://jgrennison.github.io/OpenTTD-patches/newgrf-additions-nml.html)).
-* [AI/GS script additions](docs/script-additions.html) ([online copy](https://jgrennison.github.io/OpenTTD-patches/script-additions.html)).
-* [Low-level code/performance changes](docs/jgrpp-low-level-changes.md).
+* [NewGRF specification additions](docs/newgrf-additions.html) ([JGRPP version](https://jgrennison.github.io/OpenTTD-patches/newgrf-additions.html)).
+* [NML specification additions](docs/newgrf-additions-nml.html) ([JGRPP version](https://jgrennison.github.io/OpenTTD-patches/newgrf-additions-nml.html)).
+* [AI/GS script additions](docs/script-additions.html) ([JGRPP version](https://jgrennison.github.io/OpenTTD-patches/script-additions.html)).
+* [Low-level code/performance changes](docs/emperor-patchpack-low-level-changes.md).
 
 #### Save/load and savegame format changes  
 * Various changes to improve handling of savegames which use features not in trunk.  
 * Savegames from this patchpack are not loadable in trunk.  
-* Savegames from trunk up to the last savegame version which has been merged into this branch (*jgrpp*) should be loadable in this patchpack.  
-* Savegames from other branches which use the save/load code in the *save_ext* branch (usually suffixed: *-sx*) which are also merged into this branch (*jgrpp*), or where the added feature is marked as discardable/ignorable, should be loadable in this patchpack.  
+* Savegames from trunk up to the last savegame version which has been merged into this branch (`emperor-patchpack`) should be loadable in this patchpack.
+* Savegames from other branches which use the save/load code in the *save_ext* branch (usually suffixed: *-sx*) which are also merged into this branch (`emperor-patchpack`), or where the added feature is marked as discardable/ignorable, should be loadable in this patchpack.
 * Savegames from other patched versions are not loadable in this patchpack except for savegames from:  
   * The *tracerestrict* branch ([routing restrictions patch](https://www.tt-forums.net/viewtopic.php?f=33&t=73397))  
   * The [Spring 2013 Patch Pack](https://www.tt-forums.net/viewtopic.php?f=33&t=66892) v2.0 - v2.4 (subject to caveats, see below)  
