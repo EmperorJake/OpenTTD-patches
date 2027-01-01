@@ -3339,7 +3339,6 @@ static bool ConDumpRoadTypes(std::span<std::string_view> argv)
 	IConsolePrint(CC_DEFAULT, "    X = no houses");
 	IConsolePrint(CC_DEFAULT, "    h = hidden");
 	IConsolePrint(CC_DEFAULT, "    T = buildable by towns");
-	IConsolePrint(CC_DEFAULT, "    D = diagonal movement");
 	IConsolePrint(CC_DEFAULT, "  Extra flags:");
 	IConsolePrint(CC_DEFAULT, "    s = not available to scripts (AI/GS)");
 	IConsolePrint(CC_DEFAULT, "    t = not modifiable by towns");
@@ -3363,7 +3362,7 @@ static bool ConDumpRoadTypes(std::span<std::string_view> argv)
 			grfid = grf->grfid;
 			grfs.insert(std::pair<GrfID, const GRFFile *>(grfid, grf));
 		}
-		IConsolePrint(CC_DEFAULT, "  {:2} {} {}, Flags: {}{}{}{}{}{}, Extra Flags: {}{}{}{}, GRF: {},{}",
+		IConsolePrint(CC_DEFAULT, "  {:2} {} {}, Flags: {}{}{}{}{}, Extra Flags: {}{}{}{}, Diagonal movement: {}, GRF: {},{}",
 				(uint) rt,
 				RoadTypeIsTram(rt) ? "Tram" : "Road",
 				rti->label,
@@ -3372,11 +3371,11 @@ static bool ConDumpRoadTypes(std::span<std::string_view> argv)
 				rti->flags.Test(RoadTypeFlag::NoHouses)        ? 'X' : '-',
 				rti->flags.Test(RoadTypeFlag::Hidden)          ? 'h' : '-',
 				rti->flags.Test(RoadTypeFlag::TownBuild)       ? 'T' : '-',
-				rti->flags.Test(RoadTypeFlag::DiagonalMovement) ? 'D' : '-',
 				rti->extra_flags.Test(RoadTypeExtraFlag::NotAvailableAiGs)   ? 's' : '-',
 				rti->extra_flags.Test(RoadTypeExtraFlag::NoTownModification) ? 't' : '-',
 				rti->extra_flags.Test(RoadTypeExtraFlag::NoTunnels)          ? 'T' : '-',
 				rti->extra_flags.Test(RoadTypeExtraFlag::NoTrainCollision)   ? 'c' : '-',
+				rti->diagonal_movement,
 				grfid,
 				GetStringFmtParam(rti->strings.name)
 		);

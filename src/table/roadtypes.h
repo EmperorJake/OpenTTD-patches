@@ -68,6 +68,9 @@ static const RoadTypeInfo _original_roadtypes[] = {
 		/* collision mode */
 		RTCM_NORMAL,
 
+		/* diagonal movement */
+		false,
+
 		/* cost multiplier */
 		8,
 
@@ -154,6 +157,9 @@ static const RoadTypeInfo _original_roadtypes[] = {
 
 		/* collision mode */
 		RTCM_NORMAL,
+
+		/* diagonal movement */
+		false,
 
 		/* cost multiplier */
 		16,

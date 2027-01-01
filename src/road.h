@@ -30,7 +30,6 @@ enum class RoadTypeFlag : uint8_t {
 	NoHouses        = 2, ///< Bit number for setting this roadtype as not house friendly
 	Hidden          = 3, ///< Bit number for hidden from construction.
 	TownBuild       = 4, ///< Bit number for allowing towns to build this roadtype.
-	DiagonalMovement = 5, ///< Follow diagonal paths through corners of this road or tram type.
 };
 
 /** Bitset of \c RoadTypeFlag elements. */
@@ -132,6 +131,8 @@ public:
 	 * Collision mode
 	 */
 	RoadTypeCollisionMode collision_mode;
+
+	bool diagonal_movement; ///< Follow diagonal paths through corners of this road or tram type.
 
 	/**
 	 * Cost multiplier for building this road type

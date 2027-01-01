@@ -102,7 +102,7 @@ inline bool HasDiagonalRoadMovement(TileIndex tile, RoadTramType rtt)
 	if (_settings_game.vehicle.diagonal_roads) return true;
 	if (!MayHaveRoad(tile)) return false;
 	const RoadType rt = GetRoadType(tile, rtt);
-	return rt != INVALID_ROADTYPE && GetRoadTypeInfo(rt)->flags.Test(RoadTypeFlag::DiagonalMovement);
+	return rt != INVALID_ROADTYPE && GetRoadTypeInfo(rt)->diagonal_movement;
 }
 
 struct RoadVehPathCache {

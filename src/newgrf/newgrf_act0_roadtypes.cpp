@@ -143,6 +143,11 @@ static ChangeInfoResult RoadTypeChangeInfo(uint first, uint last, int prop, cons
 				rti->extra_flags = static_cast<RoadTypeExtraFlags>(buf.ReadByte());
 				break;
 
+			case A0RPI_ROADTYPE_DIAGONAL_MOVEMENT:
+				if (MappedPropertyLengthMismatch(buf, 1, mapping_entry)) break;
+				rti->diagonal_movement = buf.ReadByte() == 1;
+				break;
+
 			case A0RPI_ROADTYPE_COLLISION_MODE: {
 				if (MappedPropertyLengthMismatch(buf, 1, mapping_entry)) break;
 				uint8_t collision_mode = buf.ReadByte();
@@ -231,9 +236,7 @@ static ChangeInfoResult RoadTypeReserveInfo(uint first, uint last, int prop, con
 				break;
 
 			case A0RPI_ROADTYPE_EXTRA_FLAGS:
-				buf.Skip(buf.ReadExtendedByte());
-				break;
-
+			case A0RPI_ROADTYPE_DIAGONAL_MOVEMENT:
 			case A0RPI_ROADTYPE_COLLISION_MODE:
 				buf.Skip(buf.ReadExtendedByte());
 				break;

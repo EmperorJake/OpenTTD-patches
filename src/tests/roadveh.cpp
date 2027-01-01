@@ -40,6 +40,23 @@ struct RoadVehicleTest {
 	}
 };
 
+TEST_CASE_METHOD(RoadVehicleTest, "Diagonal movement is independent of standard road and tram flags")
+{
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, false);
+	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
+	const RoadTramType layer = GetRoadTramType(type);
+	const TileIndex tile = TileXY(32, 32);
+	MakeRoadNormal(tile, ROAD_N, ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+
+	/* The experimental bit in property 0x10 is available for upstream use. */
+	_roadtypes[type].flags = RoadTypeFlags{0x20};
+	CHECK_FALSE(HasDiagonalRoadMovement(tile, layer));
+	_roadtypes[type].diagonal_movement = true;
+	_roadtypes[type].flags = {};
+	CHECK(HasDiagonalRoadMovement(tile, layer));
+	CHECK_FALSE(HasDiagonalRoadMovement(tile, OtherRoadTramType(layer)));
+}
+
 TEST_CASE_METHOD(RoadVehicleTest, "Road pathfinding charges curve penalties only on conventional corners")
 {
 	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
@@ -59,7 +76,7 @@ TEST_CASE_METHOD(RoadVehicleTest, "Road pathfinding charges curve penalties only
 	MakeRoadDepot(depot, CompanyID{0}, DepotID{0}, DiagDirection::SW, type);
 	const RoadType special = AllocateRoadType(RoadTypeLabel{"DIAG"}, layer);
 	REQUIRE(special != INVALID_ROADTYPE);
-	_roadtypes[special].flags.Set(RoadTypeFlag::DiagonalMovement);
+	_roadtypes[special].diagonal_movement = true;
 	SetRoadType(first, layer, special);
 
 	REQUIRE(RoadVehicle::CanAllocateItem());
@@ -187,7 +204,7 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	const RoadTramType layer = flagged ? GetRoadTramType(type) : OtherRoadTramType(GetRoadTramType(type));
 	const RoadType special = AllocateRoadType(RoadTypeLabel{"DIAG"}, layer);
 	REQUIRE(special != INVALID_ROADTYPE);
-	_roadtypes[special].flags.Set(RoadTypeFlag::DiagonalMovement);
+	_roadtypes[special].diagonal_movement = true;
 	SetRoadType(corner, layer, special);
 	const DiagDirection onward = ChangeDiagDir(exit, next);
 	/* At a dead end, road vehicles reverse on the corner. Trams use a single-bit loop beyond it. */
@@ -250,7 +267,7 @@ TEST_CASE_METHOD(RoadVehicleTest, "Road vehicles cross custom bridgeheads in bot
 	AutoRestoreBackup headless(_network_dedicated, true);
 	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, force_diagonals);
 	AutoRestoreBackup driving_side(_settings_game.vehicle.road_side, side);
-	if (flagged) _roadtypes[type].flags.Set(RoadTypeFlag::DiagonalMovement);
+	if (flagged) _roadtypes[type].diagonal_movement = true;
 
 	/* A side road turns onto the bridge at the custom head. The far ramp is straight. */
 	const DiagDirection back = TrackdirToExitdir(ReverseTrackdir(turn));

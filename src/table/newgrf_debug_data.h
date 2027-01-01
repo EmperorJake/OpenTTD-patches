@@ -2368,13 +2368,13 @@ private:
 
 			const RoadTypeInfo* rti = GetRoadTypeInfo(type);
 			output.Print("  {} Type: {} ({})", rtt == RoadTramType::Tram ? "Tram" : "Road", type, rti->label);
-			output.Print("    Flags: {}{}{}{}{}{}",
+			output.Print("    Flags: {}{}{}{}{}",
 					rti->flags.Test(RoadTypeFlag::Catenary)        ? 'c' : '-',
 					rti->flags.Test(RoadTypeFlag::NoLevelCrossing) ? 'l' : '-',
 					rti->flags.Test(RoadTypeFlag::NoHouses)        ? 'X' : '-',
 					rti->flags.Test(RoadTypeFlag::Hidden)          ? 'h' : '-',
-					rti->flags.Test(RoadTypeFlag::TownBuild)       ? 'T' : '-',
-					rti->flags.Test(RoadTypeFlag::DiagonalMovement) ? 'D' : '-');
+					rti->flags.Test(RoadTypeFlag::TownBuild)       ? 'T' : '-');
+			output.Print("    Diagonal movement: {}", rti->diagonal_movement);
 			output.Print("    Extra Flags:{}{}{}{}",
 					rti->extra_flags.Test(RoadTypeExtraFlag::NotAvailableAiGs)   ? 's' : '-',
 					rti->extra_flags.Test(RoadTypeExtraFlag::NoTownModification) ? 't' : '-',

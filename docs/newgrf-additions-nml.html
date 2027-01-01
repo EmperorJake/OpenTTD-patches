@@ -250,9 +250,10 @@
 	<h3 id="roadtype-properties"><a href="https://newgrf-specs.tt-wiki.net/wiki/NML:Roadtypes#Roadtype_properties">Roadtype properties</a></h3>
 	<table>
 	<tr><th>Property</th><th>Value range</th><th>Comment</th></tr>
-	<tr><td>roadtype_flags</td><td>bitmask(ROADTYPE_FLAG_DIAGONAL_MOVEMENT)</td>
-		<td>Use diagonal movement through corners of this roadtype in Emperor Patchpack.
-		Combine with other flags in the same bitmask. Supply matching corner graphics separately.</td>
+	<tr><td>diagonal_movement</td><td>0 or 1</td>
+		<td>Set <code>diagonal_movement: 1;</code> to use diagonal paths through road corners in Emperor Patchpack.
+		The default is 0. Keep standard flags in <code>roadtype_flags</code> and supply matching graphics separately.
+		Test support with <code>extended_feature_test("action0_emperor_roadtype_diagonal_movement")</code>.</td>
 	</tr>
 	<tr><td>roadtype_extra_flags</td><td>bitmask(ROADTYPE_EXTRA_FLAG_XXX, ...)</td>
 		<td>
@@ -285,9 +286,10 @@
 	<h3 id="tramtype-properties"><a href="https://newgrf-specs.tt-wiki.net/wiki/NML:Tramtypes#Tramtype_properties">Tramtype properties</a></h3>
 	<table>
 	<tr><th>Property</th><th>Value range</th><th>Comment</th></tr>
-	<tr><td>tramtype_flags</td><td>bitmask(TRAMTYPE_FLAG_DIAGONAL_MOVEMENT)</td>
-		<td>Use diagonal movement through corners of this tramtype in Emperor Patchpack.
-		Combine with other flags in the same bitmask. Supply matching corner graphics separately.</td>
+	<tr><td>diagonal_movement</td><td>0 or 1</td>
+		<td>Set <code>diagonal_movement: 1;</code> to use diagonal paths through tramway corners in Emperor Patchpack.
+		The default is 0. Keep standard flags in <code>tramtype_flags</code> and supply matching graphics separately.
+		Test support with <code>extended_feature_test("action0_emperor_roadtype_diagonal_movement")</code>.</td>
 	</tr>
 	<tr><td>tramtype_extra_flags</td><td>bitmask(TRAMTYPE_EXTRA_FLAG_XXX, ...)</td>
 		<td>

@@ -56,7 +56,7 @@ TEST_CASE_METHOD(AutoroadTest, "Autoroad follows the highlighted diagonal and re
 	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
 	const bool flagged = GENERATE(false, true);
 	CAPTURE(dx, dy, first_x, steps, static_cast<int>(type), flagged);
-	if (flagged) _roadtypes[type].flags.Set(RoadTypeFlag::DiagonalMovement);
+	if (flagged) _roadtypes[type].diagonal_movement = true;
 
 	/* Compute the expected path independently of the track direction table. */
 	std::vector<TileIndex> tiles{TileXY(32, 32)};
