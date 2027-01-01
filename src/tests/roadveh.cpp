@@ -10,6 +10,7 @@
 #include "../stdafx.h"
 
 #include "../3rdparty/catch2/catch.hpp"
+#include "../bridge_map.h"
 #include "../core/backup_type.hpp"
 #include "../network/network.h"
 #include "../pathfinder/yapf/yapf.h"
@@ -120,6 +121,41 @@ TEST_CASE_METHOD(RoadVehicleTest, "Only conventional corners limit articulated r
 	CHECK(front->GetCurrentMaxSpeed() == 80);
 }
 
+/** Start the front one step before the tile edge and the rear one vehicle length behind. */
+static RoadVehicle *StartArticulatedVehicle(RoadType type, TileIndex start, TileIndex end, DiagDirection entry, uint length, RoadType special = INVALID_ROADTYPE)
+{
+	const auto side = _settings_game.vehicle.road_side;
+	REQUIRE(Engine::CanAllocateItem());
+	Engine *engine = Engine::Create(VehicleType::Road, 0);
+	engine->VehInfo<RoadVehicleInfo>().roadtype = type;
+	REQUIRE(RoadVehicle::CanAllocateItem(2));
+	RoadVehicle *front = RoadVehicle::Create();
+	RoadVehicle *rear = RoadVehicle::Create();
+	front->SetFrontEngine();
+	front->dest_tile = end;
+	front->cur_speed = 160;
+	rear->SetArticulatedPart();
+	front->SetNext(rear);
+	for (RoadVehicle *v : {front, rear}) {
+		v->engine_type = engine->index;
+		v->cargo_type = CargoType{0};
+		v->roadtype = type;
+		v->compatible_roadtypes.Set(type);
+		if (special != INVALID_ROADTYPE) v->compatible_roadtypes.Set(special);
+		v->gcache.cached_veh_length = length;
+		v->tile = start;
+		v->state = DiagDirToDiagTrackdir(entry);
+		v->direction = DiagDirToDir(entry);
+		v->frame = TILE_SIZE - 1 - (v == front ? 0 : length);
+		const bool opposite_lane = entry == DiagDirection::SW || entry == DiagDirection::NW;
+		const int lane = opposite_lane == (side == RoadVehicleDrivingSide::Right) ? 5 : 9;
+		const int pos = entry == DiagDirection::NE || entry == DiagDirection::NW ? TILE_SIZE - 1 - v->frame : v->frame;
+		v->x_pos = TileX(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::X ? pos : lane);
+		v->y_pos = TileY(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::Y ? pos : lane);
+	}
+	return front;
+}
+
 TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with and without diagonal roads")
 {
 	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
@@ -161,35 +197,8 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 		if (next != DiagDirDiff::Reverse) make_road(TileAddByDiagDir(end, onward), AxisToRoadBits(DiagDirToAxis(onward)));
 	}
 
-	/* Start the front one step before the turn and the rear one vehicle length behind. */
-	REQUIRE(Engine::CanAllocateItem());
-	Engine *engine = Engine::Create(VehicleType::Road, 0);
-	engine->VehInfo<RoadVehicleInfo>().roadtype = type;
-	REQUIRE(RoadVehicle::CanAllocateItem(2));
-	RoadVehicle *front = RoadVehicle::Create();
-	RoadVehicle *rear = RoadVehicle::Create();
-	front->SetFrontEngine();
-	front->dest_tile = end;
-	front->cur_speed = 160;
-	rear->SetArticulatedPart();
-	front->SetNext(rear);
-	for (RoadVehicle *v : {front, rear}) {
-		v->engine_type = engine->index;
-		v->cargo_type = CargoType{0};
-		v->roadtype = type;
-		v->compatible_roadtypes.Set(type);
-		if (flagged) v->compatible_roadtypes.Set(special);
-		v->gcache.cached_veh_length = length;
-		v->tile = start;
-		v->state = DiagDirToDiagTrackdir(entry);
-		v->direction = DiagDirToDir(entry);
-		v->frame = TILE_SIZE - 1 - (v == front ? 0 : length);
-		const bool opposite_lane = entry == DiagDirection::SW || entry == DiagDirection::NW;
-		const int lane = opposite_lane == (side == RoadVehicleDrivingSide::Right) ? 5 : 9;
-		const int pos = entry == DiagDirection::NE || entry == DiagDirection::NW ? TILE_SIZE - 1 - v->frame : v->frame;
-		v->x_pos = TileX(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::X ? pos : lane);
-		v->y_pos = TileY(start) * TILE_SIZE + (DiagDirToAxis(entry) == Axis::Y ? pos : lane);
-	}
+	RoadVehicle *front = StartArticulatedVehicle(type, start, end, entry, length, flagged ? special : INVALID_ROADTYPE);
+	RoadVehicle *rear = front->Next();
 
 	/* Each part should retrace the preceding part's movement exactly, including turn delays. */
 	auto position = [](const RoadVehicle *v) {
@@ -225,4 +234,68 @@ TEST_CASE_METHOD(RoadVehicleTest, "Articulated road vehicles follow corners with
 	}
 	REQUIRE(rear->tile == target);
 	REQUIRE(HasBit(rear->rvflags, RVF_DIAGONAL_MOVEMENT) == force_diagonals);
+}
+
+TEST_CASE_METHOD(RoadVehicleTest, "Road vehicles cross custom bridgeheads in both directions")
+{
+	const RoadType type = GENERATE(ROADTYPE_ROAD, ROADTYPE_TRAM);
+	const auto side = GENERATE(RoadVehicleDrivingSide::Left, RoadVehicleDrivingSide::Right);
+	const Trackdir turn = GENERATE(TRACKDIR_UPPER_E, TRACKDIR_LOWER_E, TRACKDIR_LEFT_S, TRACKDIR_RIGHT_S,
+			TRACKDIR_UPPER_W, TRACKDIR_LOWER_W, TRACKDIR_LEFT_N, TRACKDIR_RIGHT_N);
+	const bool reverse = GENERATE(false, true);
+	const bool adjacent = GENERATE(false, true);
+	const bool flagged = GENERATE(true, false);
+	const bool force_diagonals = GENERATE(false, true);
+	CAPTURE(static_cast<int>(type), side, static_cast<int>(turn), reverse, adjacent, flagged, force_diagonals);
+	AutoRestoreBackup headless(_network_dedicated, true);
+	AutoRestoreBackup diagonal(_settings_game.vehicle.diagonal_roads, force_diagonals);
+	AutoRestoreBackup driving_side(_settings_game.vehicle.road_side, side);
+	if (flagged) _roadtypes[type].flags.Set(RoadTypeFlag::DiagonalMovement);
+
+	/* A side road turns onto the bridge at the custom head. The far ramp is straight. */
+	const DiagDirection back = TrackdirToExitdir(ReverseTrackdir(turn));
+	const DiagDirection span = TrackdirToExitdir(turn);
+	const TileIndex head = TileXY(32, 32);
+	const TileIndex middle = TileAddByDiagDir(head, span);
+	const TileIndex far = adjacent ? middle : TileAddByDiagDir(middle, span);
+	const TileIndex approach = TileAddByDiagDir(head, back);
+	const TileIndex beyond = TileAddByDiagDir(far, span);
+	for (TileIndex tile : {approach, beyond}) {
+		for (TileIndex corner : TileArea(tile, 2, 2)) SetTileHeight(corner, 1);
+	}
+	auto make_ramp = [](TileIndex tile, DiagDirection dir) {
+		const TileArea inner(TileAddByDiagDir(tile, dir), 2, 2);
+		for (TileIndex corner : TileArea(tile, 2, 2)) SetTileHeight(corner, inner.Contains(corner) ? 0 : 1);
+		MakeRoadBridgeRamp(tile, OWNER_NONE, OWNER_NONE, OWNER_NONE, 0, dir, ROADTYPE_ROAD, ROADTYPE_TRAM);
+	};
+	MakeRoadNormal(approach, AxisToRoadBits(DiagDirToAxis(back)), ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	MakeRoadNormal(beyond, AxisToRoadBits(DiagDirToAxis(span)), ROADTYPE_ROAD, ROADTYPE_TRAM, TownID::Invalid(), OWNER_NONE, OWNER_NONE);
+	make_ramp(head, span);
+	SetCustomBridgeHeadRoadBits(head, GetRoadTramType(type), DiagDirToRoadBits(back) | DiagDirToRoadBits(span));
+	if (!adjacent) SetBridgeMiddle(middle, DiagDirToAxis(span));
+	make_ramp(far, ReverseDiagDir(span));
+
+	const TileIndex target = reverse ? approach : beyond;
+	const DiagDirection travel = reverse ? ReverseDiagDir(span) : span;
+	RoadVehicle *front = StartArticulatedVehicle(type, reverse ? beyond : approach, target, reverse ? travel : ReverseDiagDir(back), VEHICLE_LENGTH);
+	RoadVehicle *rear = front->Next();
+	front->z_pos = rear->z_pos = TILE_HEIGHT;
+	for (uint step = 0; step < 5 * TILE_SIZE && rear->tile != target; ++step) {
+		CAPTURE(step);
+		for (RoadVehicle *v : {front, rear}) {
+			REQUIRE(IndividualRoadVehicleController(v, v->Previous()));
+			if (v->state == RVSB_WORMHOLE) {
+				REQUIRE(v->direction == DiagDirToDir(travel));
+				if (!adjacent && TileVirtXY(v->x_pos, v->y_pos) == middle) {
+					const bool opposite_lane = travel == DiagDirection::SW || travel == DiagDirection::NW;
+					const uint lane = opposite_lane == (side == RoadVehicleDrivingSide::Right) ? 5 : 9;
+					CHECK(((DiagDirToAxis(travel) == Axis::X ? v->y_pos : v->x_pos) & TILE_UNIT_MASK) == lane);
+				}
+			} else {
+				REQUIRE_FALSE(IsReversingRoadTrackdir(static_cast<Trackdir>(v->state)));
+			}
+		}
+	}
+	REQUIRE(front->tile == target);
+	REQUIRE(rear->tile == target);
 }

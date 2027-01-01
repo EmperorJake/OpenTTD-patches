@@ -1732,7 +1732,9 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 	if (v->state == RVSB_WORMHOLE) {
 		/* Vehicle is entering a depot or is on a bridge or in a tunnel */
 		GetNewVehiclePosResult gp = GetNewVehiclePos(v);
-		if (v->overtaking & 1) {
+		/* A diagonal can finish one pixel off the straight lane. Align the first
+		 * step onto the span just as we do after a lane change on a bridge. */
+		if ((v->overtaking & 1) || (IsRoadCustomBridgeHeadTile(v->tile) && TileVirtXY(v->x_pos, v->y_pos) == v->tile)) {
 			DiagDirection dir = DirToDiagDir(v->direction);
 			switch (dir) {
 				case DiagDirection::NE:

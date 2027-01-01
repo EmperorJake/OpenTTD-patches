@@ -3428,7 +3428,13 @@ static VehicleEnterTileStates VehicleEnterTile_TunnelBridge(Vehicle *v, TileInde
 		}
 
 		const Direction bridge_dir = DiagDirToDir(dir);
-		const Direction vdir = v->GetMovingDirection();
+		Direction vdir = v->GetMovingDirection();
+		/* A diagonal road still faces across the corner on its last step.
+		 * Only the selected exit tells us whether it leads onto the span. */
+		if (v->type == VehicleType::Road && frame == TILE_SIZE - 1 && v->tile == tile && !IsDiagonalDirection(vdir) && IsRoadCustomBridgeHeadTile(tile)) {
+			const Trackdir td = static_cast<Trackdir>(RoadVehicle::From(v)->state);
+			if (IsValidTrackdir(td) && TrackdirToExitdir(td) == dir) vdir = bridge_dir;
+		}
 		if (vdir == bridge_dir) {
 			switch (v->type) {
 				case VehicleType::Train: {
@@ -3456,6 +3462,7 @@ static VehicleEnterTileStates VehicleEnterTile_TunnelBridge(Vehicle *v, TileInde
 						if (HasRoadTypeRoad(tile) && rv->compatible_roadtypes.Test(GetRoadTypeRoad(tile))) bits |= GetCustomBridgeHeadRoadBits(tile, RoadTramType::Road);
 						if (HasRoadTypeTram(tile) && rv->compatible_roadtypes.Test(GetRoadTypeTram(tile))) bits |= GetCustomBridgeHeadRoadBits(tile, RoadTramType::Tram);
 						if (!bits.Any(DiagDirToRoadBits(GetTunnelBridgeDirection(tile)))) return {};
+						rv->direction = bridge_dir;
 					}
 					rv->InvalidateImageCache();
 					rv->state = RVSB_WORMHOLE;
