@@ -116,7 +116,8 @@ jobs:
         echo "::group::Create universal binary"
         # Combine the `openttd` binaries from each build into a single file
         lipo -create -output openttd-universal ../build-arm64/openttd ../build-x64/openttd
-        lipo -verify_arch arm64 x86_64 openttd-universal
+        lipo openttd-universal -verify_arch arm64
+        lipo openttd-universal -verify_arch x86_64
         codesign --force --sign - openttd-universal
         mv openttd-universal openttd
         echo "::endgroup::"

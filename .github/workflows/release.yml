@@ -5,17 +5,24 @@ on:
     tags:
       - 'emperor-patchpack-*-rc*'
   workflow_dispatch:
+    inputs:
+      rc_tag:
+        description: 'Existing RC tag to package with these workflows (leave blank for a test build)'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: emperor-prerelease-${{ github.ref }}
+  group: emperor-prerelease-${{ inputs.rc_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   source:
     uses: ./.github/workflows/release-source.yml
+    with:
+      rc_tag: ${{ inputs.rc_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
   linux:
     needs: source
@@ -30,7 +37,7 @@ jobs:
     uses: ./.github/workflows/release-windows.yml
 
   prerelease:
-    if: github.ref_type == 'tag' && needs.source.outputs.is_tag == '1'
+    if: needs.source.outputs.release_tag != ''
     needs: [source, linux, macos, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -47,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.source.outputs.release_tag }}
         run: |
           set -euo pipefail
           packages=(

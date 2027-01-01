@@ -41,6 +41,7 @@ jobs:
           perl-IPC-Cmd \
           perl-Time-Piece \
           wget \
+          unzip \
           zip \
           # EOF
 
@@ -132,8 +133,19 @@ jobs:
         echo "::group::Build"
         echo "Running on $(nproc) cores"
         cmake --build . -j $(nproc) --target all openttd_test
-        ctest -j $(nproc) --output-on-failure --no-tests=error --timeout 120
         echo "::endgroup::"
+
+    - name: Run tests with OpenGFX
+      shell: bash
+      run: |
+        # Regression saves need a base graphics set even with the null video driver.
+        export XDG_DATA_HOME="$RUNNER_TEMP/test-data"
+        mkdir -p "$XDG_DATA_HOME/openttd/baseset"
+        curl -fsSL --retry 3 https://cdn.openttd.org/opengfx-releases/0.6.0/opengfx-0.6.0-all.zip -o opengfx.zip
+        echo "d419c0f5f22131de15f66ebefde464df3b34eb10e0645fe218c59cbc26c20774  opengfx.zip" | sha256sum -c -
+        unzip -q opengfx.zip -d "$XDG_DATA_HOME/openttd/baseset"
+        cd build
+        ctest -j $(nproc) --output-on-failure --no-tests=error --timeout 120
 
     - name: Create bundles
       run: |

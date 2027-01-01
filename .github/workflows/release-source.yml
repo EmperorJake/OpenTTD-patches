@@ -2,33 +2,49 @@ name: Release (Source)
 
 on:
   workflow_call:
+    inputs:
+      rc_tag:
+        type: string
+        required: true
     outputs:
-      is_tag:
-        value: ${{ jobs.source.outputs.is_tag }}
+      release_tag:
+        value: ${{ jobs.source.outputs.release_tag }}
 
 jobs:
   source:
     runs-on: ubuntu-latest
     outputs:
-      is_tag: ${{ steps.metadata.outputs.is_tag }}
+      release_tag: ${{ steps.metadata.outputs.release_tag }}
     steps:
+      - name: Validate requested tag
+        if: inputs.rc_tag != ''
+        env:
+          RC_TAG: ${{ inputs.rc_tag }}
+        run: |
+          [[ "$RC_TAG" =~ ^emperor-patchpack-[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]
+
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.rc_tag && format('refs/tags/{0}', inputs.rc_tag) || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Prepare a single source revision for all platforms
         id: metadata
+        env:
+          RC_TAG: ${{ inputs.rc_tag }}
         run: |
           set -euo pipefail
           cmake -DGENERATE_OTTDREV=.ottdrev -P cmake/scripts/FindVersion.cmake
           IFS=$'\t' read -r version date modified hash tagged stable < .ottdrev
-          [[ "$hash" == "$GITHUB_SHA" && "$modified" == 0 ]]
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "$version" =~ ^emperor-patchpack-[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]
-            [[ "$version" == "$GITHUB_REF_NAME" && "$tagged" == 1 && "$stable" == 0 ]]
+          [[ "$hash" == "$(git rev-parse HEAD)" && "$modified" == 0 ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$hash" == "$GITHUB_SHA" ]]
           fi
-          echo "is_tag=$tagged" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RC_TAG" ]]; then
+            [[ "$version" == "$RC_TAG" && "$tagged" == 1 && "$stable" == 0 ]]
+            echo "release_tag=$version" >> "$GITHUB_OUTPUT"
+          fi
 
           # Exclude the development snapshot so CMake uses the exact tag metadata.
           folder="openttd-$version"
