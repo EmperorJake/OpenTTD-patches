@@ -1906,12 +1906,30 @@ again:
 		/* The direction can change on either boundary of a diagonal piece. */
 		const bool diagonal_turn = !IsReversingRoadTrackdir(dir) &&
 				(IsDiagonalRoadPiece(static_cast<Trackdir>(v->state), diagonal) || IsDiagonalRoadPiece(dir, use_diagonal));
+
+		/* Return to the normal lane before choosing the first frame of the turn.
+		 * Switching paths mid-corner changes the number of frames for the front. */
+		const bool articulated_corner = IsDiagonalRoadPiece(dir, use_diagonal) && v->First()->HasArticulatedPart();
+		if (articulated_corner && v->IsFrontEngine() && v->overtaking != 0) {
+			v->SetRoadVehicleOvertaking(0);
+		}
 		const RoadDriveEntry *rdp = GetRoadDriveData(rtt, use_diagonal)[(dir + (to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking];
 
 		int x = TileX(tile) * TILE_SIZE + rdp[start_frame].x;
 		int y = TileY(tile) * TILE_SIZE + rdp[start_frame].y;
 
-		Direction new_dir = RoadVehGetSlidingDirection(v, x, y);
+		/* A lane change can exceed the one-pixel range of RoadVehGetSlidingDirection.
+		 * Measure the turn from the same lane for every part so they spend the
+		 * same number of frames changing direction. */
+		int dir_x = x;
+		int dir_y = y;
+		if (articulated_corner && v->state < RVSB_IN_ROAD_STOP && IsStraightRoadTrackdir(static_cast<Trackdir>(v->state))) {
+			const uint lane = to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE;
+			const RoadDriveEntry &last = GetRoadDriveData(rtt, diagonal)[v->state + lane][v->frame];
+			dir_x += (v->x_pos & TILE_UNIT_MASK) - last.x;
+			dir_y += (v->y_pos & TILE_UNIT_MASK) - last.y;
+		}
+		Direction new_dir = RoadVehGetSlidingDirection(v, dir_x, dir_y);
 		if (v->IsFrontEngine()) {
 			const Vehicle *u = RoadVehFindCloseTo(v, x, y, new_dir);
 			if (u != nullptr) {
@@ -2214,6 +2232,27 @@ again:
 	return true;
 }
 
+/** Restore the depot spacing of an articulated part on a shared straight.
+ * The previous part has already advanced. Only adjust within a normal road
+ * tile so that we never skip a turn, station, or tile entry. */
+static int GetArticulatedRoadVehicleSteps(const RoadVehicle *v, const RoadVehicle *prev)
+{
+	if (v->state != prev->state || v->state >= RVSB_IN_ROAD_STOP || v->direction != prev->direction ||
+			!IsDiagonalDirection(v->direction) || !IsStraightRoadTrackdir(static_cast<Trackdir>(v->state)) ||
+			v->frame == 0 || v->frame >= TILE_SIZE - 2 || !IsNormalRoadTile(v->tile)) return 1;
+
+	const TileIndexDiffC offset = TileIndexDiffCByDir(v->direction);
+	const int dx = prev->x_pos - v->x_pos;
+	const int dy = prev->y_pos - v->y_pos;
+	const int gap = dx * offset.x + dy * offset.y;
+	if (gap < 0 || gap > static_cast<int>(TILE_SIZE) || dx != gap * offset.x || dy != gap * offset.y) return 1;
+
+	const int length = prev->gcache.cached_veh_length;
+	if (gap <= length) return 0;
+	if (gap > length + 1) return 2;
+	return 1;
+}
+
 static bool RoadVehController(RoadVehicle *v)
 {
 	/* decrease counters */
@@ -2263,10 +2302,14 @@ static bool RoadVehController(RoadVehicle *v)
 
 		RoadVehicle *u = v;
 		for (RoadVehicle *prev = nullptr; u != nullptr; prev = u, u = u->Next()) {
-			if (!IndividualRoadVehicleController(u, prev)) {
-				blocked = true;
-				break;
+			const int steps = prev == nullptr ? 1 : GetArticulatedRoadVehicleSteps(u, prev);
+			for (int step = 0; step < steps; ++step) {
+				if (!IndividualRoadVehicleController(u, prev)) {
+					blocked = true;
+					break;
+				}
 			}
+			if (blocked) break;
 		}
 		if (blocked) break;
 

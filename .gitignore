@@ -9,3 +9,4 @@ docs/source/*
 /vcpkg_installed
 *.tmp
 *.kate-swp
+emperor-patchpack-roadmap.md

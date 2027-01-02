@@ -1,7 +1,7 @@
 Ideas for Emperor-Patchpack
 
 Diagonal Roads
-- GRF flag support (needs revision)
+- GRF flag support (done)
 - Draggable roads (done)
 - Pathfinder adjustment (done)
 - make diagonal roads half tile (not sure if doable?)
