@@ -1418,10 +1418,14 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 	Trackdir dir;
 
 	if (diagonal && prev->tile != tile) {
-		/* A short diagonal corner takes as few as six steps. By the time the next
-		 * part enters it, the preceding part may already be on the tile beyond.
-		 * Its current trackdir describes that tile, not the corner. */
-		dir = RoadTrackdirFromEntryExit(entry_dir, DiagdirBetweenTiles(tile, prev->tile));
+		/* With consecutive short corners the previous part can be two tiles
+		 * beyond this one. Trace its entry back one tile to find the exit. */
+		DiagDirection exit_dir = DiagdirBetweenTiles(tile, prev->tile);
+		if (exit_dir == DiagDirection::Invalid && IsValidTrackdir(static_cast<Trackdir>(prev_state))) {
+			DiagDirection back = TrackdirToExitdir(ReverseTrackdir(static_cast<Trackdir>(prev_state)));
+			exit_dir = DiagdirBetweenTiles(tile, prev->tile + TileOffsByDiagDir(back));
+		}
+		dir = RoadTrackdirFromEntryExit(entry_dir, exit_dir);
 		if (dir == INVALID_TRACKDIR) return INVALID_TRACKDIR;
 	} else if (prev_state == RVSB_WORMHOLE || prev_state == RVSB_IN_DEPOT) {
 		DiagDirection diag_dir = DiagDirection::Invalid;
