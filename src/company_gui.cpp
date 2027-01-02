@@ -631,16 +631,6 @@ void ShowCompanyFinances(CompanyID company)
 	new CompanyFinancesWindow(_company_finances_desc, company);
 }
 
-/** Association of liveries to livery classes. */
-static const EnumIndexArray<LiveryClass, LiveryScheme, LiveryScheme::End> _livery_class = {
-	LiveryClass::Other,
-	LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail,
-	LiveryClass::Road, LiveryClass::Road,
-	LiveryClass::Ship, LiveryClass::Ship,
-	LiveryClass::Aircraft, LiveryClass::Aircraft, LiveryClass::Aircraft,
-	LiveryClass::Road, LiveryClass::Road,
-};
-
 /**
  * Colour selection list item, with icon and string components.
  * @tparam TSprite Recolourable sprite to draw as icon.
@@ -703,65 +693,60 @@ private:
 		return choices[InteractiveRandomRange(count)];
 	}
 
+	/** Return the selected context's colours, including inherited values. */
+	Livery GetLivery(LiveryScheme scheme) const
+	{
+		if (const Group *g = Group::GetIfValid(this->sel.group)) return g->GetSchemeLivery(scheme);
+		return Company::Get((CompanyID)this->window_number)->livery[scheme];
+	}
+
+	void SetColour(LiveryScheme scheme, bool primary, Colours colour)
+	{
+		if (this->sel.group != GroupID::Invalid()) {
+			Command<Commands::SetGroupLivery>::Post(this->sel.group, primary, colour, scheme);
+		} else {
+			Command<Commands::SetCompanyColour>::Post(scheme, primary, colour);
+		}
+	}
+
 	void RandomiseLivery()
 	{
-		auto randomise = [](const Livery &livery, ColourSet excluded, auto set_colour) {
+		for (LiveryScheme scheme : this->sel.schemes) {
+			const Livery livery = this->GetLivery(scheme);
+			ColourSet excluded{};
+			if (this->sel.group == GroupID::Invalid() && scheme == LiveryScheme::Default) excluded = this->GetUsedCompanyColours();
 			excluded.Set(livery.colour1);
 			Colours primary = PickColour(excluded);
 			Colours secondary = PickColour({primary, livery.colour2});
-			set_colour(true, primary);
-			set_colour(false, secondary);
-		};
-
-		if (this->livery_class >= LiveryClass::GroupRail) {
-			GroupID group = this->sel.group;
-			randomise(Group::Get(group)->livery, {}, [group](bool primary, Colours colour) {
-				Command<Commands::SetGroupLivery>::Post(group, primary, colour);
-			});
-			return;
-		}
-
-		const Company *c = Company::Get(_local_company);
-		for (LiveryScheme scheme : this->sel.schemes) {
-			ColourSet excluded = scheme == LiveryScheme::Default ? this->GetUsedCompanyColours() : ColourSet{};
-			randomise(c->livery[scheme], excluded, [scheme](bool primary, Colours colour) {
-				Command<Commands::SetCompanyColour>::Post(scheme, primary, colour);
-			});
+			this->SetColour(scheme, true, primary);
+			this->SetColour(scheme, false, secondary);
 		}
 	}
 
 	void ShowColourDropDownMenu(uint32_t widget)
 	{
 		ColourSet used_colours{};
-		const Livery *livery, *default_livery = nullptr;
 		bool primary = widget == WID_SCL_PRI_COL_DROPDOWN;
 		uint8_t default_col{};
-
-		/* Disallow other company colours for the primary colour */
-		if (this->livery_class < LiveryClass::GroupRail && this->sel.schemes.Test(LiveryScheme::Default) && primary) {
+		LiveryScheme scheme = this->sel.schemes.GetNthSetBit(0).value_or(LiveryScheme::Default);
+		const Livery livery = this->GetLivery(scheme);
+		std::optional<Livery> default_livery;
+		if (const Group *g = Group::GetIfValid(this->sel.group)) {
+			if (scheme != LiveryScheme::Default) {
+				default_livery = g->GetSchemeLivery(scheme, true);
+			} else if (g->parent != GroupID::Invalid()) {
+				default_livery = Group::Get(g->parent)->livery;
+			} else {
+				default_livery = Company::Get(g->owner)->livery[LiveryScheme::Default];
+			}
+		} else if (scheme != LiveryScheme::Default) {
+			default_livery = this->GetLivery(LiveryScheme::Default);
+		} else if (primary) {
 			used_colours = this->GetUsedCompanyColours();
 		}
 
-		const Company *c = Company::Get((CompanyID)this->window_number);
-
-		if (this->livery_class < LiveryClass::GroupRail) {
-			/* Get the first selected livery to use as the default dropdown item */
-			LiveryScheme scheme = this->sel.schemes.GetNthSetBit(0).value_or(LiveryScheme::Default);
-			livery = &c->livery[scheme];
-			if (scheme != LiveryScheme::Default) default_livery = &c->livery[LiveryScheme::Default];
-		} else {
-			const Group *g = Group::Get(this->sel.group);
-			livery = &g->livery;
-			if (g->parent == GroupID::Invalid()) {
-				default_livery = &c->livery[LiveryScheme::Default];
-			} else {
-				const Group *pg = Group::Get(g->parent);
-				default_livery = &pg->livery;
-			}
-		}
-
 		DropDownList list;
-		if (default_livery != nullptr) {
+		if (default_livery.has_value()) {
 			/* Add Colours::End to put the colour out of range, but also allow us to show what the default is */
 			default_col = GetColourOffset(*default_livery, primary) + to_underlying(Colours::End);
 			list.push_back(std::make_unique<DropDownListColourItem<>>(default_col, false));
@@ -771,8 +756,8 @@ private:
 		}
 
 		uint8_t sel;
-		if (default_livery == nullptr || livery->in_use.Test(primary ? Livery::Flag::Primary : Livery::Flag::Secondary)) {
-			sel = GetColourOffset(*livery, primary);
+		if (!default_livery.has_value() || livery.in_use.Test(primary ? Livery::Flag::Primary : Livery::Flag::Secondary)) {
+			sel = GetColourOffset(livery, primary);
 		} else {
 			sel = default_col;
 		}
@@ -850,6 +835,8 @@ public:
 			default: NOT_REACHED();
 		}
 		this->sel.group = group;
+		this->sel.schemes = LiveryScheme::Default;
+		this->SetDirty();
 		this->LowerWidget(WID_SCL_CLASS_GENERAL + this->livery_class);
 
 		this->groups.ForceRebuild();
@@ -918,6 +905,14 @@ public:
 
 		this->BuildGroupList((CompanyID)this->window_number);
 
+		const Group *selected = Group::GetIfValid(this->sel.group);
+		this->SetWidgetsDisabledState(true, WID_SCL_CLASS_RAIL, WID_SCL_CLASS_ROAD, WID_SCL_CLASS_SHIP, WID_SCL_CLASS_AIRCRAFT);
+		if (_settings_client.gui.liveries == LIT_ALL || (_settings_client.gui.liveries == LIT_COMPANY && local)) {
+			for (LiveryScheme scheme : _loaded_newgrf_features.used_liveries) {
+				if (selected == nullptr || selected->SupportsScheme(scheme)) this->EnableWidget(WID_SCL_CLASS_GENERAL + _livery_class[scheme]);
+			}
+		}
+
 		this->DrawWidgets();
 	}
 
@@ -925,29 +920,17 @@ public:
 	{
 		switch (widget) {
 			case WID_SCL_CAPTION:
+				if (Group::IsValidID(this->sel.group)) return GetString(STR_LIVERY_GROUP_CAPTION, this->sel.group);
 				return GetString(STR_LIVERY_CAPTION, this->window_number);
 
 			case WID_SCL_PRI_COL_DROPDOWN:
 			case WID_SCL_SEC_COL_DROPDOWN: {
-				const Company *c = Company::Get((CompanyID)this->window_number);
 				bool primary = widget == WID_SCL_PRI_COL_DROPDOWN;
 				StringID colour = STR_COLOUR_DEFAULT;
-
-				if (this->livery_class < LiveryClass::GroupRail) {
-					LiveryScheme scheme = this->sel.schemes.GetNthSetBit(0).value_or(LiveryScheme::End);
-					if (scheme != LiveryScheme::End) {
-						const Livery &livery = c->livery[scheme];
-						if (scheme == LiveryScheme::Default || livery.in_use.Test(primary ? Livery::Flag::Primary : Livery::Flag::Secondary)) {
-							colour = STR_COLOUR_DARK_BLUE + GetColourOffset(livery, primary);
-						}
-					}
-				} else {
-					if (this->sel.group != GroupID::Invalid()) {
-						const Group *g = Group::Get(this->sel.group);
-						const Livery &livery = g->livery;
-						if (livery.in_use.Test(primary ? Livery::Flag::Primary : Livery::Flag::Secondary)) {
-							colour = STR_COLOUR_DARK_BLUE + GetColourOffset(livery, primary);
-						}
+				if (auto scheme = this->sel.schemes.GetNthSetBit(0); scheme.has_value()) {
+					const Livery livery = this->GetLivery(*scheme);
+					if ((this->sel.group == GroupID::Invalid() && *scheme == LiveryScheme::Default) || livery.in_use.Test(primary ? Livery::Flag::Primary : Livery::Flag::Secondary)) {
+						colour = STR_COLOUR_DARK_BLUE + GetColourOffset(livery, primary);
 					}
 				}
 				return GetString(colour);
@@ -1004,13 +987,11 @@ public:
 			y += this->line_height;
 		};
 
-		const Company *c = Company::Get((CompanyID)this->window_number);
-
 		if (livery_class < LiveryClass::GroupRail) {
 			int pos = this->vscroll->GetPosition();
 			for (LiveryScheme scheme : this->visible_schemes) {
 				if (pos-- > 0) continue;
-				draw_livery(GetString(STR_LIVERY_DEFAULT + to_underlying(scheme)), c->livery[scheme], this->sel.schemes.Test(scheme), scheme == LiveryScheme::Default, 0);
+				draw_livery(GetString(STR_LIVERY_DEFAULT + to_underlying(scheme)), this->GetLivery(scheme), this->sel.schemes.Test(scheme), scheme == LiveryScheme::Default, 0);
 			}
 		} else {
 			auto [first, last] = this->vscroll->GetVisibleRangeIterators(this->groups);
@@ -1044,17 +1025,20 @@ public:
 				this->livery_class = static_cast<LiveryClass>(widget - WID_SCL_CLASS_GENERAL);
 				this->LowerWidget(WID_SCL_CLASS_GENERAL + this->livery_class);
 
-				/* Select the first item in the list */
+				if (this->livery_class == LiveryClass::Other) this->sel.group = GroupID::Invalid();
+
+				/* Keep the selected group when switching to its vehicle schemes. */
 				if (this->livery_class < LiveryClass::GroupRail) {
 					this->BuildLiveryList();
 					this->sel.schemes = this->visible_schemes.GetNthSetBit(0).value_or(LiveryScheme::Default);
 				} else {
-					this->sel.group = GroupID::Invalid();
+					this->sel.schemes = LiveryScheme::Default;
 					this->groups.ForceRebuild();
 					this->BuildGroupList((CompanyID)this->window_number);
 
-					if (!this->groups.empty()) {
-						this->sel.group = this->groups[0].group->index;
+					const Group *selected = Group::GetIfValid(this->sel.group);
+					if (selected == nullptr || selected->vehicle_type != static_cast<VehicleType>(this->livery_class - LiveryClass::GroupRail)) {
+						this->sel.group = this->groups.empty() ? GroupID::Invalid() : this->groups.front().group->index;
 					}
 				}
 
@@ -1111,17 +1095,13 @@ public:
 		Colours colour = static_cast<Colours>(index);
 		if (colour >= Colours::End) colour = Colours::Invalid;
 
-		if (this->livery_class < LiveryClass::GroupRail) {
-			/* Set company colour livery */
-			for (LiveryScheme scheme : this->visible_schemes) {
-				/* Changed colour for the selected scheme, or all visible schemes if CTRL is pressed. */
-				if (this->sel.schemes.Test(scheme) || IsCtrlPressed()) {
-					Command<Commands::SetCompanyColour>::Post(scheme, widget == WID_SCL_PRI_COL_DROPDOWN, colour);
-				}
-			}
-		} else {
-			/* Setting group livery */
-			Command<Commands::SetGroupLivery>::Post(this->sel.group, widget == WID_SCL_PRI_COL_DROPDOWN, colour);
+		bool primary = widget == WID_SCL_PRI_COL_DROPDOWN;
+		if (this->livery_class >= LiveryClass::GroupRail) {
+			this->SetColour(LiveryScheme::Default, primary, colour);
+			return;
+		}
+		for (LiveryScheme scheme : this->visible_schemes) {
+			if (this->sel.schemes.Test(scheme) || IsCtrlPressed()) this->SetColour(scheme, primary, colour);
 		}
 	}
 
@@ -1133,6 +1113,11 @@ public:
 	void OnInvalidateData([[maybe_unused]] int data = 0, [[maybe_unused]] bool gui_scope = true) override
 	{
 		if (!gui_scope) return;
+
+		if (this->sel.group != GroupID::Invalid() && !Group::IsValidID(this->sel.group) && this->livery_class < LiveryClass::GroupRail) {
+			this->OnClick({}, WID_SCL_CLASS_GENERAL, 1);
+			return;
+		}
 
 		if (data != -1) {
 			/* data contains a VehicleType, rebuild list if it is displayed */
@@ -1151,15 +1136,12 @@ public:
 			return;
 		}
 
-		this->SetWidgetsDisabledState(true, WID_SCL_CLASS_RAIL, WID_SCL_CLASS_ROAD, WID_SCL_CLASS_SHIP, WID_SCL_CLASS_AIRCRAFT);
-
 		bool current_class_valid = this->livery_class == LiveryClass::Other || this->livery_class >= LiveryClass::GroupRail;
 		if (_settings_client.gui.liveries == LIT_ALL || (_settings_client.gui.liveries == LIT_COMPANY && this->window_number == _local_company)) {
 			/* Clear selection of unused schemes. */
 			this->sel.schemes &= _loaded_newgrf_features.used_liveries;
 			for (LiveryScheme scheme : _loaded_newgrf_features.used_liveries) {
 				if (_livery_class[scheme] == this->livery_class) current_class_valid = true;
-				this->EnableWidget(WID_SCL_CLASS_GENERAL + _livery_class[scheme]);
 			}
 		}
 

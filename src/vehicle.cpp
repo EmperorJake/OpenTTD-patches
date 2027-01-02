@@ -3237,7 +3237,7 @@ LiveryScheme GetEngineLiveryScheme(EngineID engine_type, EngineID parent_engine_
  * @param ignore_group Ignore group overrides.
  * @return livery to use
  */
-const Livery *GetEngineLivery(EngineID engine_type, CompanyID company, EngineID parent_engine_type, const Vehicle *v, uint8_t livery_setting, bool ignore_group)
+Livery GetEngineLivery(EngineID engine_type, CompanyID company, EngineID parent_engine_type, const Vehicle *v, uint8_t livery_setting, bool ignore_group)
 {
 	const Company *c = Company::Get(company);
 	LiveryScheme scheme = LiveryScheme::Default;
@@ -3245,13 +3245,7 @@ const Livery *GetEngineLivery(EngineID engine_type, CompanyID company, EngineID 
 	if (livery_setting == LIT_ALL || (livery_setting == LIT_COMPANY && company == _local_company)) {
 		if (v != nullptr && !ignore_group) {
 			const Group *g = Group::GetIfValid(v->First()->group_id);
-			if (g != nullptr) {
-				/* Traverse parents until we find a livery or reach the top */
-				while (!g->livery.in_use.Any({Livery::Flag::Primary, Livery::Flag::Secondary}) && g->parent != GroupID::Invalid()) {
-					g = Group::Get(g->parent);
-				}
-				if (g->livery.in_use.Any({Livery::Flag::Primary, Livery::Flag::Secondary})) return &g->livery;
-			}
+			if (g != nullptr) return g->GetSchemeLivery(GetEngineLiveryScheme(engine_type, parent_engine_type, v));
 		}
 
 		/* The default livery is always available for use, but its in_use flag determines
@@ -3262,7 +3256,7 @@ const Livery *GetEngineLivery(EngineID engine_type, CompanyID company, EngineID 
 		}
 	}
 
-	return &c->livery[scheme];
+	return c->livery[scheme];
 }
 
 
@@ -3299,9 +3293,9 @@ static PaletteID GetEngineColourMap(EngineID engine_type, CompanyID company, Eng
 	/* Spectator has news shown too, but has invalid company ID - as well as dedicated server */
 	if (!Company::IsValidID(company)) return map;
 
-	const Livery *livery = GetEngineLivery(engine_type, company, parent_engine_type, v, _settings_client.gui.liveries, ignore_group);
+	const Livery livery = GetEngineLivery(engine_type, company, parent_engine_type, v, _settings_client.gui.liveries, ignore_group);
 
-	map += livery->GetRecolourOffset(twocc);
+	map += livery.GetRecolourOffset(twocc);
 
 	/* Update cache */
 	if (v != nullptr && !ignore_group) const_cast<Vehicle *>(v)->colourmap = map;

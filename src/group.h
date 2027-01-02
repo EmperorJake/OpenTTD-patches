@@ -88,6 +88,7 @@ struct Group : GroupPool::PoolItem<&_group_pool> {
 
 	GroupFlags flags{};           ///< Group flags
 	Livery livery{};              ///< Custom colour scheme for vehicles in this group
+	EnumIndexArray<Livery, LiveryScheme, LiveryScheme::End> scheme_liveries{}; ///< Explicit vehicle-type overrides.
 	GroupStatistics statistics{}; ///< NOSAVE: Statistics and caches on the vehicles in the group.
 
 	GroupFoldBits folded_mask = GroupFoldBits::None; ///< NOSAVE: Which views this group is folded in?
@@ -97,6 +98,19 @@ struct Group : GroupPool::PoolItem<&_group_pool> {
 
 	Group(GroupID index, CompanyID owner = INVALID_OWNER, VehicleType vehicle_type = VehicleType::Invalid) :
 		PoolItemBase(index), owner(owner), vehicle_type(vehicle_type) {}
+
+	LiveryClass GetLiveryClass() const
+	{
+		return static_cast<LiveryClass>(to_underlying(LiveryClass::Rail) + to_underlying(this->vehicle_type));
+	}
+
+	bool SupportsScheme(LiveryScheme scheme) const
+	{
+		return scheme > LiveryScheme::Default && scheme < LiveryScheme::End &&
+				_livery_class[scheme] == this->GetLiveryClass();
+	}
+
+	Livery GetSchemeLivery(LiveryScheme scheme, bool inherit_only = false) const;
 
 	bool IsFolded(GroupFoldBits fold_bit) const { return (this->folded_mask & fold_bit) != GroupFoldBits::None; }
 };

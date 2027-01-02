@@ -691,6 +691,9 @@ CommandCost CmdAlterGroup(DoCommandFlags flags, AlterGroupMode mode, GroupID gro
 			GroupStatistics::UpdateAutoreplace(g->owner);
 			if (g->vehicle_type == VehicleType::Train) ReindexTemplateReplacementsForGroup(g->index);
 
+			/* The new parent may supply different vehicle schemes even with identical base colours. */
+			PropagateChildLiveryResetVehicleCache(g);
+			MarkWholeScreenDirty();
 			if (!g->livery.in_use.All({Livery::Flag::Primary, Livery::Flag::Secondary})) {
 				/* Update livery with new parent's colours if either colour is default. */
 				const Livery *livery = GetParentLivery(g);
@@ -705,10 +708,7 @@ CommandCost CmdAlterGroup(DoCommandFlags flags, AlterGroupMode mode, GroupID gro
 				if (!g->livery.in_use.Test(Livery::Flag::Primary)) update_colour(g->livery.colour1, livery->colour1);
 				if (!g->livery.in_use.Test(Livery::Flag::Secondary)) update_colour(g->livery.colour2, livery->colour2);
 
-				if (colour_changed) {
-					PropagateChildLivery(g, true);
-					MarkWholeScreenDirty();
-				}
+				if (colour_changed) PropagateChildLivery(g, false);
 			}
 		}
 	}
@@ -980,33 +980,64 @@ CommandCost CmdRemoveAllVehiclesGroup(DoCommandFlags flags, GroupID group_id)
 }
 
 /**
+ * Resolve each colour from the nearest explicit scheme override, then the group
+ * default or the company scheme. Keep only local flags for the GUI.
+ */
+Livery Group::GetSchemeLivery(LiveryScheme scheme, bool inherit_only) const
+{
+	if (scheme == LiveryScheme::Default) return this->livery;
+
+	Livery result{};
+	bool has_group_default = false;
+	for (const Group *g = this; g != nullptr; g = Group::GetIfValid(g->parent)) {
+		has_group_default |= g->livery.in_use.Any();
+		if (inherit_only && g == this) continue;
+
+		const Livery &colours = g->scheme_liveries[scheme];
+		if (!result.in_use.Test(Livery::Flag::Primary) && colours.in_use.Test(Livery::Flag::Primary)) result.colour1 = colours.colour1;
+		if (!result.in_use.Test(Livery::Flag::Secondary) && colours.in_use.Test(Livery::Flag::Secondary)) result.colour2 = colours.colour2;
+		result.in_use |= colours.in_use;
+		if (result.in_use.All({Livery::Flag::Primary, Livery::Flag::Secondary})) break;
+	}
+
+	const Livery &fallback = has_group_default ? this->livery : Company::Get(this->owner)->livery[scheme];
+	if (!result.in_use.Test(Livery::Flag::Primary)) result.colour1 = fallback.colour1;
+	if (!result.in_use.Test(Livery::Flag::Secondary)) result.colour2 = fallback.colour2;
+	result.in_use = inherit_only ? Livery::Flags{} : this->scheme_liveries[scheme].in_use;
+	return result;
+}
+
+/**
  * Set the livery for a vehicle group.
  * @param flags     Command flags.
  * @param group_id Group ID.
  * @param primary Set primary instead of secondary colour
  * @param colour Colour.
+ * @param scheme Vehicle scheme or the group default.
  * @return The (zero) cost or error.
  */
-CommandCost CmdSetGroupLivery(DoCommandFlags flags, GroupID group_id, bool primary, Colours colour)
+CommandCost CmdSetGroupLivery(DoCommandFlags flags, GroupID group_id, bool primary, Colours colour, LiveryScheme scheme)
 {
 	Group *g = Group::GetIfValid(group_id);
 
 	if (g == nullptr || g->owner != _current_company) return CMD_ERROR;
 
+	if (scheme != LiveryScheme::Default && !g->SupportsScheme(scheme)) return CMD_ERROR;
 	if (colour >= Colours::End && colour != Colours::Invalid) return CMD_ERROR;
 
 	if (flags.Test(DoCommandFlag::Execute)) {
-		if (primary) {
-			g->livery.in_use.Set(Livery::Flag::Primary, colour != Colours::Invalid);
-			if (colour == Colours::Invalid) colour = GetParentLivery(g)->colour1;
-			g->livery.colour1 = colour;
-		} else {
-			g->livery.in_use.Set(Livery::Flag::Secondary, colour != Colours::Invalid);
-			if (colour == Colours::Invalid) colour = GetParentLivery(g)->colour2;
-			g->livery.colour2 = colour;
+		bool is_default = scheme == LiveryScheme::Default;
+		Livery &livery = is_default ? g->livery : g->scheme_liveries[scheme];
+		bool explicit_colour = colour != Colours::Invalid;
+		livery.in_use.Set(primary ? Livery::Flag::Primary : Livery::Flag::Secondary, explicit_colour);
+		if (is_default && !explicit_colour) {
+			const Livery *parent = GetParentLivery(g);
+			colour = primary ? parent->colour1 : parent->colour2;
 		}
+		(primary ? livery.colour1 : livery.colour2) = colour;
 
-		PropagateChildLivery(g, true);
+		if (is_default) PropagateChildLivery(g, true);
+		else PropagateChildLiveryResetVehicleCache(g);
 		MarkWholeScreenDirty();
 	}
 

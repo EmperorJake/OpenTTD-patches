@@ -393,22 +393,15 @@ static uint8_t MapAircraftMovementAction(const Aircraft *v)
  *
  * @param engine Engine type
  * @param v Vehicle, nullptr in purchase list.
- * @return Livery to use
+ * @return Company information including the effective vehicle colours.
  */
-static const Livery *LiveryHelper(EngineID engine, const Vehicle *v)
+static uint32_t GetEngineCompanyInfo(EngineID engine, const Vehicle *v)
 {
-	const Livery *l;
-
-	if (v == nullptr) {
-		if (!Company::IsValidID(_current_company)) return nullptr;
-		l = GetEngineLivery(engine, _current_company, EngineID::Invalid(), nullptr, LIT_ALL);
-	} else if (v->IsGroundVehicle()) {
-		l = GetEngineLivery(v->engine_type, v->owner, v->GetGroundVehicleCache()->first_engine, v, LIT_ALL);
-	} else {
-		l = GetEngineLivery(v->engine_type, v->owner, EngineID::Invalid(), v, LIT_ALL);
-	}
-
-	return l;
+	CompanyID owner = v == nullptr ? _current_company : v->owner;
+	if (!Company::IsValidID(owner)) return GetCompanyInfo(owner);
+	EngineID parent = v != nullptr && v->IsGroundVehicle() ? v->GetGroundVehicleCache()->first_engine : EngineID::Invalid();
+	const Livery livery = GetEngineLivery(engine, owner, parent, v, LIT_ALL);
+	return GetCompanyInfo(owner, &livery);
 }
 
 /**
@@ -645,7 +638,7 @@ static uint32_t VehicleGetVariable(Vehicle *v, const VehicleScopeResolver *objec
 
 		case 0x43: // Company information
 			if (!HasBit(v->grf_cache.cache_valid, NCVV_COMPANY_INFORMATION)) {
-				v->grf_cache.company_information = GetCompanyInfo(v->owner, LiveryHelper(v->engine_type, v));
+				v->grf_cache.company_information = GetEngineCompanyInfo(v->engine_type, v);
 				SetBit(v->grf_cache.cache_valid, NCVV_COMPANY_INFORMATION);
 			}
 			return v->grf_cache.company_information;
@@ -1165,7 +1158,7 @@ static uint32_t VehicleGetVariable(Vehicle *v, const VehicleScopeResolver *objec
 	if (this->v == nullptr) {
 		/* Vehicle does not exist, so we're in a purchase list */
 		switch (variable) {
-			case 0x43: return GetCompanyInfo(_current_company, LiveryHelper(this->self_type, nullptr)); // Owner information
+			case 0x43: return GetEngineCompanyInfo(this->self_type, nullptr); // Owner information
 			case 0x46: return 0;               // Motion counter
 			case 0x47: { // Vehicle cargo info
 				const Engine *e = Engine::Get(this->self_type);
