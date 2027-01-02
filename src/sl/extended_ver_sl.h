@@ -167,6 +167,7 @@ enum SlXvFeatureIndex {
 	XSLFI_SHIP_ACCELERATION,                      ///< See: SLV_SHIP_ACCELERATION (PR #10734)
 	XSLFI_DEPOT_UNBUNCHING,                       ///< See: SLV_DEPOT_UNBUNCHING (PR #11945)
 	XSLFI_VEHICLE_ECONOMY_AGE,                    ///< See: SLV_VEHICLE_ECONOMY_AGE (PR #12141)
+	XSLFI_GROUP_LIVERIES,                         ///< Per-scheme vehicle group colours.
 	XSLFI_GROUP_NUMBERS,                          ///< See: SLV_GROUP_NUMBERS (PR #12297)
 	XSLFI_WATER_TILE_TYPE,                        ///< See: SLV_WATER_TILE_TYPE (PR #13030)
 	XSLFI_INDUSTRY_CARGO_REORGANISE,              ///< See: SLV_INDUSTRY_CARGO_REORGANISE (PR #10853) (v1), SLV_PRODUCTION_HISTORY (PR#10541) (v2), SLV_INDUSTRY_NUM_VALID_HISTORY (PR#14416) (v3)

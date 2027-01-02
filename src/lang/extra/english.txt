@@ -792,6 +792,13 @@ STR_CONFIG_OCCUPANCY_SMOOTHNESS_HELPTEXT                        :0% sets the mea
 STR_CONFIG_SETTING_ADVANCE_ORDER_ON_CLONE                       :Advance order after cloning/copying/sharing: {STRING2}
 STR_CONFIG_SETTING_ADVANCE_ORDER_ON_CLONE_HELPTEXT              :After cloning a vehicle or copying/sharing orders from an existing vehicle.{}For trains, road vehicles and ships: if the vehicle is in a depot which is in the order list, skip to the order which follows one of the orders for that depot.{}For aircraft: if the aircraft is in a hangar and the associated airport is in the order list, skip to one of the orders for that airport.
 
+STR_LIVERY_GROUP_CAPTION                                        :{WHITE}{GROUP} - Colour Scheme
+STR_LIVERY_RANDOMISE                                            :Randomise
+STR_LIVERY_RANDOMISE_TOOLTIP                                    :{BLACK}Choose two different random colours for each selected livery
+
+STR_CONFIG_SETTING_CYCLE_GROUP_LIVERIES                         :Cycle group liveries: {STRING2}
+STR_CONFIG_SETTING_CYCLE_GROUP_LIVERIES_HELPTEXT                :Assign colours to new vehicle groups and subgroups by group number. Both colours start at dark blue. The primary colour cycles through all 16 colours before the secondary colour advances.
+
 STR_CONFIG_SETTING_COPY_CLONE_ADD_TO_GROUP                      :Add vehicle to group on copy-clone: {STRING2}
 STR_CONFIG_SETTING_COPY_CLONE_ADD_TO_GROUP_HELPTEXT             :Set whether cloned vehicles which do not share orders are added to the copied vehicle's group.
 

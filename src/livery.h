@@ -68,7 +68,7 @@ struct BaseBitSetEnableDirectIteration<LiverySchemes> {
 	static const bool value = true;
 };
 
-/** List of different livery classes, used only by the livery GUI. */
+/** List of different livery classes. */
 enum class LiveryClass : uint8_t {
 	Other, ///< General livery schemes.
 	Rail, ///< Rail livery schemes.
@@ -82,6 +82,16 @@ enum class LiveryClass : uint8_t {
 };
 
 DECLARE_ENUM_AS_ADDABLE(LiveryClass)
+
+/** Association of liveries to livery classes. */
+inline constexpr EnumIndexArray<LiveryClass, LiveryScheme, LiveryScheme::End> _livery_class = {
+	LiveryClass::Other,
+	LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail, LiveryClass::Rail,
+	LiveryClass::Road, LiveryClass::Road,
+	LiveryClass::Ship, LiveryClass::Ship,
+	LiveryClass::Aircraft, LiveryClass::Aircraft, LiveryClass::Aircraft,
+	LiveryClass::Road, LiveryClass::Road,
+};
 
 /** Information about a particular livery. */
 struct Livery {

@@ -2347,7 +2347,7 @@ STR_CHEAT_STATION_RATING                                        :{LTBLUE}Fix sta
 # Livery window
 STR_LIVERY_CAPTION                                              :{WHITE}{COMPANY} - Colour Scheme
 
-STR_LIVERY_GENERAL_TOOLTIP                                      :{BLACK}Show general colour schemes
+STR_LIVERY_GENERAL_TOOLTIP                                      :{BLACK}Return to the company colour scheme
 STR_LIVERY_TRAIN_TOOLTIP                                        :{BLACK}Show train colour schemes
 STR_LIVERY_ROAD_VEHICLE_TOOLTIP                                 :{BLACK}Show road vehicle colour schemes
 STR_LIVERY_SHIP_TOOLTIP                                         :{BLACK}Show ship colour schemes

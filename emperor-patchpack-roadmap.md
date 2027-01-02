@@ -55,9 +55,6 @@ More Company colour stuff
 
 
 Add setting:
-
-Each new vehicle group, instead of inheriting the global company colour, selects the next permutation of 2 company colours, starting from the beginning. 1st cc cycles first, then 2nd cc cycles when 1st rolls back around.
-
 - Group colour cycles a la tpf2 (done)
 Each new vehicle group, instead of inheriting the global company colour, selects the next permutation of 2 company colours, starting from the beginning. 1st cc cycles first, then 2nd cc cycles when 1st rolls back around.
 eg:

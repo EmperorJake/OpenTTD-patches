@@ -219,6 +219,7 @@ const std::initializer_list<SlxiSubChunkInfo> _sl_xv_sub_chunk_infos = {
 	{ XSLFI_SHIP_ACCELERATION,                XSCF_NULL,                1,   1, "slv_ship_acceleration",            nullptr, nullptr, nullptr          },
 	{ XSLFI_DEPOT_UNBUNCHING,                 XSCF_NULL,                2,   2, "slv_depot_unbunching",             nullptr, nullptr, nullptr          },
 	{ XSLFI_VEHICLE_ECONOMY_AGE,              XSCF_NULL,                1,   1, "slv_vehicle_economy_age",          nullptr, nullptr, nullptr          },
+	{ XSLFI_GROUP_LIVERIES,                   XSCF_IGNORABLE_UNKNOWN,   1,   1, "group_liveries",                   nullptr, nullptr, "GLIV"           },
 	{ XSLFI_GROUP_NUMBERS,                    XSCF_IGNORABLE_UNKNOWN,   1,   1, "slv_group_numbers",                nullptr, nullptr, nullptr          },
 	{ XSLFI_WATER_TILE_TYPE,                  XSCF_NULL,                1,   1, "slv_water_tile_type",              nullptr, nullptr, nullptr          },
 	{ XSLFI_INDUSTRY_CARGO_REORGANISE,        XSCF_NULL,                3,   3, "slv_industry_cargo_reorganise",    nullptr, nullptr, nullptr          },

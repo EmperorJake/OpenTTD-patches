@@ -1019,6 +1019,7 @@ struct CompanySettings {
 	uint8_t  auto_timetable_separation_rate = 0;    ///< percentage of auto timetable separation change to apply
 	uint16_t timetable_autofill_rounding = 0;       ///< round up timetable times to be a multiple of this number of ticks
 	bool advance_order_on_clone = false;            ///< when cloning a vehicle or copying/sharing an order list, advance the current order to a suitable point
+	bool cycle_group_liveries = false;              ///< assign colour pairs by group number
 	bool copy_clone_add_to_group = false;           ///< whether to add cloned vehicles to the source vehicle's group, when cloning a vehicle without sharing orders
 	bool remain_if_next_order_same_station = false; ///< if the next order is for the same station, start loading/unloading again instead of leaving.
 	uint16_t default_sched_dispatch_duration = 0;   ///< default scheduled dispatch duration

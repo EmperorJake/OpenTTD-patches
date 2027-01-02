@@ -943,6 +943,7 @@ SettingsContainer &GetSettingsTree()
 			company->Add(new SettingEntry("timetable_autofill_rounding"));
 			company->Add(new SettingEntry("order_occupancy_smoothness"));
 			company->Add(new SettingEntry("company.advance_order_on_clone"));
+			company->Add(new SettingEntry("company.cycle_group_liveries"));
 			company->Add(new SettingEntry("company.copy_clone_add_to_group"));
 			company->Add(new SettingEntry("company.remain_if_next_order_same_station"));
 			company->Add(new SettingEntry("company.default_sched_dispatch_duration"));
