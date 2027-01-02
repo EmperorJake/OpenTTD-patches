@@ -1414,7 +1414,12 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 		return _road_reverse_table[entry_dir];
 	}
 
+	/* Strip drive-through stop flags before using the trackdir to trace a corner
+	 * or to follow the previous part on the same tile. */
 	uint8_t prev_state = prev->state;
+	if (IsInsideMM(prev_state, RVSB_IN_DT_ROAD_STOP, RVSB_IN_DT_ROAD_STOP_END)) {
+		prev_state &= RVSB_ROAD_STOP_TRACKDIR_MASK;
+	}
 	Trackdir dir;
 
 	if (diagonal && prev->tile != tile) {
@@ -1468,8 +1473,6 @@ static Trackdir FollowPreviousRoadVehicle(const RoadVehicle *v, const RoadVehicl
 				{ TRACKDIR_UPPER_W, TRACKDIR_RIGHT_N, TRACKDIR_LEFT_N,  TRACKDIR_UPPER_E },
 				{ TRACKDIR_RIGHT_S, TRACKDIR_LOWER_W, TRACKDIR_LOWER_E, TRACKDIR_LEFT_S  }};
 			dir = reversed_turn_lookup[north ? 0 : 1][ReverseDiagDir(entry_dir)];
-		} else if (HasBit(prev_state, RVS_IN_DT_ROAD_STOP)) {
-			dir = (Trackdir)(prev_state & RVSB_ROAD_STOP_TRACKDIR_MASK);
 		} else if (prev_state < TRACKDIR_END) {
 			dir = (Trackdir)prev_state;
 		} else {
