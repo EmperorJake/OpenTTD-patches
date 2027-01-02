@@ -566,6 +566,15 @@ CommandCost CmdCreateGroup(DoCommandFlags flags, VehicleType vt, GroupID parent_
 			if (vt == VehicleType::Train) ReindexTemplateReplacementsForGroup(g->index);
 		}
 
+		if (c->settings.cycle_group_liveries) {
+			/* Company group numbers start at one. */
+			const uint16_t index = g->number - 1;
+			constexpr auto colour_count = to_underlying(Colours::End);
+			g->livery.colour1 = static_cast<Colours>(index % colour_count);
+			g->livery.colour2 = static_cast<Colours>((index / colour_count) % colour_count);
+			g->livery.in_use = {Livery::Flag::Primary, Livery::Flag::Secondary};
+		}
+
 		cost.SetResultData(g->index);
 
 		_group_change_deferred_updates.RegisterNewGroup();

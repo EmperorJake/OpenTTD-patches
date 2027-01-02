@@ -29,6 +29,7 @@
 #include "company_base.h"
 #include "company_cmd.h"
 #include "core/geometry_func.hpp"
+#include "core/random_func.hpp"
 #include "object_cmd.h"
 #include "object_type.h"
 #include "rail.h"
@@ -680,18 +681,65 @@ private:
 	Scrollbar *vscroll = nullptr;
 	LiverySchemes visible_schemes{}; ///< Currently visible livery schemes.
 
+	using ColourSet = EnumBitSet<Colours, uint16_t, Colours::End>;
+
+	ColourSet GetUsedCompanyColours() const
+	{
+		ColourSet used{};
+		for (const Company *c : Company::Iterate()) {
+			if (c->index != _local_company) used.Set(c->colour);
+		}
+		return used;
+	}
+
+	static Colours PickColour(ColourSet excluded)
+	{
+		std::array<Colours, to_underlying(Colours::End)> choices;
+		uint32_t count = 0;
+		for (Colours colour : EnumRange(Colours::End)) {
+			if (!excluded.Test(colour)) choices[count++] = colour;
+		}
+		assert(count > 0);
+		return choices[InteractiveRandomRange(count)];
+	}
+
+	void RandomiseLivery()
+	{
+		auto randomise = [](const Livery &livery, ColourSet excluded, auto set_colour) {
+			excluded.Set(livery.colour1);
+			Colours primary = PickColour(excluded);
+			Colours secondary = PickColour({primary, livery.colour2});
+			set_colour(true, primary);
+			set_colour(false, secondary);
+		};
+
+		if (this->livery_class >= LiveryClass::GroupRail) {
+			GroupID group = this->sel.group;
+			randomise(Group::Get(group)->livery, {}, [group](bool primary, Colours colour) {
+				Command<Commands::SetGroupLivery>::Post(group, primary, colour);
+			});
+			return;
+		}
+
+		const Company *c = Company::Get(_local_company);
+		for (LiveryScheme scheme : this->sel.schemes) {
+			ColourSet excluded = scheme == LiveryScheme::Default ? this->GetUsedCompanyColours() : ColourSet{};
+			randomise(c->livery[scheme], excluded, [scheme](bool primary, Colours colour) {
+				Command<Commands::SetCompanyColour>::Post(scheme, primary, colour);
+			});
+		}
+	}
+
 	void ShowColourDropDownMenu(uint32_t widget)
 	{
-		EnumBitSet<Colours, uint16_t, Colours::End> used_colours{};
+		ColourSet used_colours{};
 		const Livery *livery, *default_livery = nullptr;
 		bool primary = widget == WID_SCL_PRI_COL_DROPDOWN;
 		uint8_t default_col{};
 
 		/* Disallow other company colours for the primary colour */
 		if (this->livery_class < LiveryClass::GroupRail && this->sel.schemes.Test(LiveryScheme::Default) && primary) {
-			for (const Company *c : Company::Iterate()) {
-				if (c->index != _local_company) used_colours.Set(c->colour);
-			}
+			used_colours = this->GetUsedCompanyColours();
 		}
 
 		const Company *c = Company::Get((CompanyID)this->window_number);
@@ -820,7 +868,7 @@ public:
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
 	{
 		switch (widget) {
-			case WID_SCL_SPACER_DROPDOWN: {
+			case WID_SCL_RANDOMISE: {
 				/* The matrix widget below needs enough room to print all the schemes. */
 				Dimension d = {0, 0};
 				for (LiveryScheme scheme : _loaded_newgrf_features.used_liveries) {
@@ -864,6 +912,7 @@ public:
 
 		/* Disable dropdown controls if no scheme is selected */
 		bool disabled = this->livery_class < LiveryClass::GroupRail ? this->sel.schemes.None() : (this->sel.group == GroupID::Invalid());
+		this->SetWidgetDisabledState(WID_SCL_RANDOMISE, !local || disabled);
 		this->SetWidgetDisabledState(WID_SCL_PRI_COL_DROPDOWN, !local || disabled);
 		this->SetWidgetDisabledState(WID_SCL_SEC_COL_DROPDOWN, !local || disabled);
 
@@ -916,7 +965,7 @@ public:
 		bool rtl = _current_text_dir == TD_RTL;
 
 		/* Coordinates of scheme name column. */
-		const NWidgetBase *nwi = this->GetWidget<NWidgetBase>(WID_SCL_SPACER_DROPDOWN);
+		const NWidgetBase *nwi = this->GetWidget<NWidgetBase>(WID_SCL_RANDOMISE);
 		Rect sch = nwi->GetCurrentRect().Shrink(WidgetDimensions::scaled.framerect);
 		/* Coordinates of first dropdown. */
 		nwi = this->GetWidget<NWidgetBase>(WID_SCL_PRI_COL_DROPDOWN);
@@ -1011,6 +1060,10 @@ public:
 
 				this->SetRows();
 				this->SetDirty();
+				break;
+
+			case WID_SCL_RANDOMISE:
+				this->RandomiseLivery();
 				break;
 
 			case WID_SCL_PRI_COL_DROPDOWN: // First colour dropdown
@@ -1142,7 +1195,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_select_company_liver
 		NWidget(NWID_VSCROLLBAR, Colours::Grey, WID_SCL_MATRIX_SCROLLBAR),
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
-		NWidget(WWT_PANEL, Colours::Grey, WID_SCL_SPACER_DROPDOWN), SetFill(1, 1), SetResize(1, 0), EndContainer(),
+		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SCL_RANDOMISE), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_LIVERY_RANDOMISE, STR_LIVERY_RANDOMISE_TOOLTIP),
 		NWidget(WWT_DROPDOWN, Colours::Grey, WID_SCL_PRI_COL_DROPDOWN), SetFill(0, 1), SetToolTip(STR_LIVERY_PRIMARY_TOOLTIP),
 		NWidget(NWID_SELECTION, Colours::Invalid, WID_SCL_SEC_COL_DROP_SEL),
 			NWidget(WWT_DROPDOWN, Colours::Grey, WID_SCL_SEC_COL_DROPDOWN), SetFill(0, 1), SetToolTip(STR_LIVERY_SECONDARY_TOOLTIP),

@@ -94,7 +94,7 @@ enum SelectCompanyLiveryWidgets : WidgetID {
 	WID_SCL_GROUPS_ROAD,      ///< Road groups.
 	WID_SCL_GROUPS_SHIP,      ///< Ship groups.
 	WID_SCL_GROUPS_AIRCRAFT,  ///< Aircraft groups.
-	WID_SCL_SPACER_DROPDOWN,  ///< Spacer for dropdown.
+	WID_SCL_RANDOMISE,        ///< Randomise both livery colours.
 	WID_SCL_PRI_COL_DROPDOWN, ///< Dropdown for primary colour.
 	WID_SCL_SEC_COL_DROPDOWN, ///< Dropdown for secondary colour.
 	WID_SCL_SEC_COL_DROP_SEL, ///< Container for secondary color dropdown, which can be hidden.

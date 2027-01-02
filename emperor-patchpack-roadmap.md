@@ -45,19 +45,19 @@ Add to the colour scheme window:
 
 
 More Company colour stuff
-- Add some more standard company colours, taken from NewCC
+- Add some more standard company colours, taken from NewCC TODO assemble palette mappings
 - Add custom CC option with RGB hex code, hue, saturation, lightness and contrast sliders
 - Save custom company colours in local config file
 
 Add setting:
 - Group colour cycles a la tpf2
-Each new vehicle group, instead of inheriting the global company colour, selects the next permutation of 2 company colours. 1st cc cycles first, then 2nd cc cycles when 1st rolls back around.
+Each new vehicle group, instead of inheriting the global company colour, selects the next permutation of 2 company colours, starting from the beginning. 1st cc cycles first, then 2nd cc cycles when 1st rolls back around.
 eg:
 group 0: dark blue, dark blue
 group 1: pale green, dark blue
 ..
 group 15: white, dark blue
-group 16: pale green, dark blue
+group 16: dark blue, pale green
 group 17: pale green, pale green
 
 
