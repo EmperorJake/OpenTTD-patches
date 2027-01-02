@@ -153,14 +153,21 @@ struct RoadStop : RoadStopPool::PoolItem<&_roadstop_pool> {
 		return dir >= DiagDirection::SW ? this->entries->west : this->entries->east;
 	}
 
+	/** The vehicle may still face along the previous corner when it enters a drive-through stop.
+	 * Use the straight trackdir on the stop for both reservation and release. */
+	static DiagDirection GetDriveThroughEntryDirection(const RoadVehicle *rv)
+	{
+		Trackdir trackdir = static_cast<Trackdir>(rv->state & RVSB_ROAD_STOP_TRACKDIR_MASK);
+		DiagDirection dir = TrackdirToExitdir(trackdir);
+		return rv->overtaking != 0 ? ReverseDiagDir(dir) : dir;
+	}
+
 	inline const Entry &GetEntry(const RoadVehicle *rv) const {
-		DiagDirection diag_dir = DirToDiagDir(rv->direction);
-		return this->GetEntry(rv->overtaking != 0 ? ReverseDiagDir(diag_dir) : diag_dir);
+		return this->GetEntry(GetDriveThroughEntryDirection(rv));
 	}
 
 	inline Entry &GetEntry(const RoadVehicle *rv) {
-		DiagDirection diag_dir = DirToDiagDir(rv->direction);
-		return this->GetEntry(rv->overtaking != 0 ? ReverseDiagDir(diag_dir) : diag_dir);
+		return this->GetEntry(GetDriveThroughEntryDirection(rv));
 	}
 
 	void MakeDriveThrough();
